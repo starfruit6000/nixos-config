@@ -1,0 +1,10 @@
+keys:
+  - &admin ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEYvFzxKITQThdEDskh56pVQYTenqu6mAQnW0XCjTb5G maciej@michalek.sh-2026-09-21
+  - &root ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINIS49xxq4X/oE/eWdYBQvWjIkQ3pt5/WOtdr/9b4JIa root@t14gen3
+
+creation_rules:
+  - path_regex: secrets/.*
+    key_groups:
+      - age:
+          - *admin
+          - *root
