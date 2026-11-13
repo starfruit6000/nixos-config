@@ -3,7 +3,7 @@ default:
 
 switch:
     git add .
-    sudo nixos-rebuild switch --flake .
+    nixos-rebuild switch --elevate=sudo --flake .
 
 test:
     git add .

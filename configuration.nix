@@ -59,7 +59,7 @@
           id = "pbvpn";
           type = "wireguard";
           interface-name = "pbvpn";
-          autoconnect = true;
+          autoconnect = false;
         };
         wireguard = {
           # Substituted at runtime; the private key never enters the Nix store.
@@ -97,10 +97,21 @@
   console.useXkbConfig = true;
   services.xserver.enable = true;
   services.xserver.xkb.layout = "pl";
-  services.xserver.xkb.options = "eurosign:e,caps:escape";
+  services.xserver.xkb.options = "lv3:ralt_switch,eurosign:e,caps:escape";
 
-  services.displayManager.gdm.enable = true;
-  services.desktopManager.gnome.enable = true;
+  services.displayManager.sddm.enable = true;
+  services.desktopManager.plasma6.enable = true;
+  services.desktopManager.gnome = {
+    enable = true;
+    extraGSettingsOverrides = ''
+      [org.gnome.desktop.input-sources]
+      sources=[('xkb', 'pl')]
+    '';
+    extraGSettingsOverridePackages = [ pkgs.gsettings-desktop-schemas ];
+  };
+
+  # Both desktops provide a default SSH password helper; select one explicitly.
+  programs.ssh.askPassword = "${pkgs.kdePackages.ksshaskpass}/bin/ksshaskpass";
 
   programs.firefox.enable = true;
 
@@ -111,6 +122,13 @@
 
   programs.zsh.enable = true;
 
+  programs.nix-ld = {
+    enable = true;
+    libraries = with pkgs; [
+      openssl
+    ];
+  };
+
   environment.systemPackages = with pkgs; [
     tree
     wget
@@ -119,14 +137,27 @@
     efibootmgr
     sops
     age
+    libsecret
     intel-gpu-tools
     pciutils
     kubectl
+    fluxcd
+    velero
+    # azure-cli
     just
     fwupd
     wireguard-tools
     codex
+    bazel
+    gcc
+    (google-cloud-sdk.withExtraComponents [
+      google-cloud-sdk.components.gke-gcloud-auth-plugin
+    ])
+    devcontainer
   ];
+
+  virtualisation.podman.enable = true;
+  virtualisation.containers.enable = true;
 
   environment.variables = {
     SOPS_AGE_SSH_PRIVATE_KEY_FILE = "/etc/ssh/ssh_host_ed25519_key";

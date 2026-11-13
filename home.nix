@@ -12,10 +12,10 @@
     SUDO_EDITOR = "nvim";
     SOPS_AGE_SSH_PRIVATE_KEY_FILE = "/etc/ssh/ssh_host_ed25519_key";
     KUBECONFIG = lib.concatStringsSep ":" [
-      "$HOME/repositories/homelab/sops/meddle/kube_config"
-      "$HOME/repositories/homelab/sops/meddle-local/kube_config"
-      "$HOME/repositories/homelab/sops/animals/kube_config"
-      "$HOME/repositories/homelab/sops/animals-local/kube_config"
+      "$HOME/.kube/animals-local"
+      "$HOME/.kube/animals"
+      "$HOME/.kube/meddle-local"
+      "$HOME/.kube/meddle"
     ];
   };
 
@@ -23,9 +23,29 @@
     pkgs.htop
     pkgs.fastfetch
     pkgs.libreoffice
+    pkgs.texliveFull
+    pkgs.thunderbird
+    pkgs.prismlauncher
+    pkgs.gh
+    pkgs.glab
+    pkgs.opentofu
+    pkgs.lima
+    pkgs.vlc
+    (pkgs.writeShellScriptBin "harness" (builtins.readFile ./scripts/harness))
   ];
 
-  programs.zsh.enable = true;
+  programs.tmux = {
+    enable = true;
+    mouse = true;
+  };
+
+  programs.zsh = {
+    enable = true;
+    initContent = ''
+      umask 0002
+    '';
+    shellAliases.k = "kubectl";
+  };
 
   programs.git = {
     enable = true;
@@ -36,7 +56,13 @@
       };
       init.defaultBranch = "main";
       pull.rebase = true;
-      safe.directory = "/var/lib/codex/repositories/nixos-config";
+      url."git@gitlab.com:".insteadOf = "https://gitlab.com/";
+      safe.directory = [
+        "/var/lib/codex/repositories/nixos-config"
+        "/var/lib/codex/repositories/kodekloud"
+        "/var/lib/codex/repositories/homelab"
+        "/var/lib/codex/repositories/resume"
+      ];
     };
   }; 
 
@@ -54,6 +80,12 @@
     enableDefaultConfig = false;
     enable = true;
     settings = {
+      "Host gitlab.com" = {
+        HostName = "gitlab.com";
+        User = "git";
+        IdentityFile = "~/.ssh/id_ed25519";
+        IdentitiesOnly = true;
+      };
       "Match User ansible" = {
         IdentityFile = "~/.ssh/ansible";
         IdentitiesOnly = true;
@@ -69,5 +101,32 @@
     };
   };
 
+  xdg.mimeApps = {
+    enable = true;
+    defaultApplications = {
+      "application/pdf" = [ "firefox.desktop" ];
+      "x-scheme-handler/http" = [ "firefox.desktop" ];
+      "x-scheme-handler/https" = [ "firefox.desktop" ];
+      "text/html" = [ "firefox.desktop" ];
+      "application/xhtml+xml" = [ "firefox.desktop" ];
+    };
+  };
+
+  # Keep the other terminal emulators installed, but show only Alacritty in app search.
+  xdg.desktopEntries = {
+    "org.gnome.Console" = {
+      name = "Console";
+      exec = "kgx";
+      noDisplay = true;
+    };
+    xterm = {
+      name = "XTerm";
+      exec = "xterm";
+      noDisplay = true;
+    };
+  };
+
   programs.k9s.enable = true;
+  programs.ripgrep.enable = true;
+  programs.alacritty.enable = true;
 }
