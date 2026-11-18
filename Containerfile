@@ -18,5 +18,9 @@ RUN /bin/bash -o pipefail -c '\
     && codex --version \
     && copilot --version'
 
+RUN codex mcp add github \
+    --url https://api.githubcopilot.com/mcp/readonly \
+    --bearer-token-env-var CODEX_GITHUB_PAT
+
 CMD ["/bin/bash"]
 
