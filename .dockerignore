@@ -1,0 +1,10 @@
+.git/
+.worktrees/
+Dockerfile*
+.dockerignore
+*.log*
+.env*
+coverage/
+node_modules/
+result
+result-*

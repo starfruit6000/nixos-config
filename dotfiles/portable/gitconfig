@@ -1,0 +1,9 @@
+[user]
+    name = starfruit6000
+    email = maciej@michalek.sh
+[init]
+    defaultBranch = main
+[pull]
+    rebase = true
+[url "git@gitlab.com:"]
+    insteadOf = https://gitlab.com/

@@ -1,15 +1,13 @@
 { config, pkgs, lib, ... }:
 
 {
+  imports = [ ./dotfiles/portable/home-manager.nix ];
   home.username = "gorgonzola5000";
   home.homeDirectory = "/home/gorgonzola5000";
 
   home.stateVersion = "26.05";
 
   home.sessionVariables = {
-    EDITOR = "nvim";
-    VISUAL = "nvim";
-    SUDO_EDITOR = "nvim";
     SOPS_AGE_SSH_PRIVATE_KEY_FILE = "/etc/ssh/ssh_host_ed25519_key";
     KUBECONFIG = lib.concatStringsSep ":" [
       "$HOME/.kube/animals-local"
@@ -34,29 +32,8 @@
     (pkgs.writeShellScriptBin "harness" (builtins.readFile ./scripts/harness))
   ];
 
-  programs.tmux = {
-    enable = true;
-    mouse = true;
-  };
-
-  programs.zsh = {
-    enable = true;
-    initContent = ''
-      umask 0002
-    '';
-    shellAliases.k = "kubectl";
-  };
-
   programs.git = {
-    enable = true;
     settings = {
-      user = {
-        name = "starfruit6000";
-        email = "maciej@michalek.sh";
-      };
-      init.defaultBranch = "main";
-      pull.rebase = true;
-      url."git@gitlab.com:".insteadOf = "https://gitlab.com/";
       safe.directory = [
         "/var/lib/codex/repositories/nixos-config"
         "/var/lib/codex/repositories/kodekloud"
@@ -65,14 +42,6 @@
       ];
     };
   }; 
-
-  programs.neovim = {
-    enable = true;
-    defaultEditor = true;
-    initLua = ''
-      vim.opt.clipboard = "unnamedplus"
-    '';
-  };
 
   home.file.".ssh/id_ed25519.pub".source = ./id_ed25519.pub;
 

@@ -1,0 +1,10 @@
+.DS_Store
+Thumbs.db
+*.tmp
+*.swp
+.vscode/
+.idea/
+/result
+/result-*
+.env
+.env.*
