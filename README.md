@@ -1,5 +1,24 @@
 # nixos-config
 
+## Testing the NixOS configuration in a VM
+
+From the repository root on a NixOS machine, run:
+
+```sh
+nix run .#vm
+```
+
+(or `just vm`, which stages untracked files before launching).
+
+This builds and boots the portable NixOS configuration (`configuration.nix`,
+`home.nix`, and `dotfiles/portable/home-manager.nix`) with `hosts/vm.nix` in
+QEMU without requiring `t14gen3` hardware or host-only `sops` keys.
+
+- **Login:** user `gorgonzola5000`, password `test` (passwordless `sudo` in the VM).
+- **SSH:** `ssh -p 2222 gorgonzola5000@localhost`
+- **Disk:** uses a temporary disk image by default and cleans it up on exit. Set
+  `NIX_DISK_IMAGE=./vm.qcow2 nix run .#vm` to keep state across restarts.
+
 ## Running the agent harness in a sandbox
 
 ### Setting up MCP connections
@@ -64,10 +83,11 @@ codespace in your project; no change to its devcontainer is needed.
 
 Setup uses the interactive user's home. `install.sh` just bootstraps Nix if
 needed and activates Home Manager. The workstation and Codespaces share
-`dotfiles/portable/home-manager.nix` for OpenCode, Zsh, tmux, Git, and Neovim;
-workstation-only settings are not activated in the container. The portable
-profile needs network access for its first build. If Nix is absent, the standard
-Linux bootstrap needs permission to initialize `/nix`.
+`dotfiles/portable/home-manager.nix` for OpenCode, Antigravity CLI (`agy`),
+Codex, GitHub Copilot CLI (`copilot`), GitHub CLI (`gh`), Spec Kit (`specify`),
+Zsh, tmux, Git, and Neovim; workstation-only settings are not activated in the
+container. The portable profile needs network access for its first build. If Nix
+is absent, the standard Linux bootstrap needs permission to initialize `/nix`.
 
 In a new terminal, check `zsh -ic 'alias k; umask'`, Git with
 `git config --get init.defaultBranch` outside the project, and Neovim with

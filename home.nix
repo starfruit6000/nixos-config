@@ -24,7 +24,6 @@
     pkgs.texliveFull
     pkgs.thunderbird
     pkgs.prismlauncher
-    pkgs.gh
     pkgs.glab
     pkgs.opentofu
     pkgs.lima

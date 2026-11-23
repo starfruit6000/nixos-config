@@ -6,5 +6,6 @@ Thumbs.db
 .idea/
 /result
 /result-*
+*.qcow2
 .env
 .env.*

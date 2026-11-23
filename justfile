@@ -9,6 +9,10 @@ test:
     git add .
     nixos-rebuild dry-run --flake .
 
+vm:
+    git add .
+    nix run .#vm
+
 update:
     nix flake update
 

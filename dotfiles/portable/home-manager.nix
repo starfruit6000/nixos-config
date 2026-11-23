@@ -7,6 +7,10 @@ in
   home.packages = [
     pkgs.opencode
     pkgs.antigravity-cli
+    pkgs.codex
+    pkgs.github-copilot-cli
+    pkgs.gh
+    pkgs.spec-kit
   ];
   home.sessionVariables = {
     EDITOR = editor;
