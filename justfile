@@ -15,6 +15,10 @@ vm:
 
 update:
     nix flake update
+    ./scripts/update-openshell
+
+update-openshell:
+    ./scripts/update-openshell
 
 gc:
     sudo nix-collect-garbage -d

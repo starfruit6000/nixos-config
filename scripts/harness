@@ -1,4 +1,0 @@
-#!/usr/bin/env bash
-set -euo pipefail
-
-exec sudo -u codex sh -c 'umask 0002; exec codex "$@"' codex "$@"

@@ -6,17 +6,7 @@
     shell = pkgs.zsh;
     createHome = true;
     homeMode = "0700";
-    extraGroups = [ "wheel" "networkmanager" "audio" "video" "codex" ];
-  };
-
-  users.groups.codex = {};
-  users.users.codex = {
-    isSystemUser = true;
-    group = "codex";
-    home = "/var/lib/codex";
-    createHome = true;
-    homeMode = "0770";
-    shell = pkgs.zsh;
+    extraGroups = [ "wheel" "networkmanager" "audio" "video" ];
   };
 
   networking.networkmanager.enable = true;
@@ -80,7 +70,6 @@
     just
     fwupd
     wireguard-tools
-    codex
     bazel
     gcc
     (google-cloud-sdk.withExtraComponents [

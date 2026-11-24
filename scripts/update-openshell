@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo="ai-openshell/openshell"
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+pins_file="$(cd -- "$script_dir/.." && pwd)/pkgs/openshell/pins.json"
+
+require_cmd() {
+  if ! command -v "$1" >/dev/null 2>&1; then
+    echo "error: required command '$1' not found" >&2
+    exit 1
+  fi
+}
+
+require_cmd curl
+require_cmd jq
+
+tag="${1:-}"
+if [ -z "$tag" ]; then
+  tag="$(curl -fsSL "https://api.github.com/repos/${repo}/releases/latest" | jq -r '.tag_name')"
+fi
+
+if [ -z "$tag" ] || [ "$tag" = "null" ]; then
+  echo "error: failed to resolve OpenShell release tag" >&2
+  exit 1
+fi
+
+version="${tag#v}"
+cli_asset="openshell-x86_64-unknown-linux-musl.tar.gz"
+base_url="https://github.com/${repo}/releases/download/${tag}"
+checksums_url="${base_url}/openshell-checksums-sha256.txt"
+cli_url="${base_url}/${cli_asset}"
+
+cli_sha256="$(
+  curl -fsSL "$checksums_url" \
+    | awk -v asset="$cli_asset" '$2 == asset { print $1; exit }'
+)"
+
+if [ -z "$cli_sha256" ]; then
+  echo "error: could not find SHA-256 for ${cli_asset} in ${checksums_url}" >&2
+  exit 1
+fi
+
+fetch_quay_digest() {
+  local name="$1"
+  local digest
+  digest="$(
+    curl -fsSL "https://quay.io/api/v1/repository/ai-openshell/${name}/tag/?specificTag=${version}&onlyActiveTags=true" \
+      | jq -r '.tags[0].manifest_digest // empty'
+  )"
+  if [ -z "$digest" ]; then
+    echo "error: could not resolve Quay digest for quay.io/ai-openshell/${name}:${version}" >&2
+    exit 1
+  fi
+  printf 'quay.io/ai-openshell/%s:%s@%s' "$name" "$version" "$digest"
+}
+
+gateway_image="$(fetch_quay_digest gateway)"
+sandbox_image="$(fetch_quay_digest sandbox)"
+supervisor_image="$(fetch_quay_digest supervisor)"
+
+mkdir -p "$(dirname "$pins_file")"
+tmp_file="$(mktemp "${pins_file}.XXXXXX")"
+trap 'rm -f "$tmp_file"' EXIT
+
+jq -n \
+  --arg version "$version" \
+  --arg cli_url "$cli_url" \
+  --arg cli_sha256 "$cli_sha256" \
+  --arg gateway "$gateway_image" \
+  --arg sandbox "$sandbox_image" \
+  --arg supervisor "$supervisor_image" \
+  '{
+    version: $version,
+    cli: {
+      url: $cli_url,
+      sha256: $cli_sha256
+    },
+    images: {
+      gateway: $gateway,
+      sandbox: $sandbox,
+      supervisor: $supervisor
+    }
+  }' > "$tmp_file"
+
+mv "$tmp_file" "$pins_file"
+echo "Updated ${pins_file} to OpenShell v${version}"

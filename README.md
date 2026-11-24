@@ -19,34 +19,74 @@ QEMU without requiring `t14gen3` hardware or host-only `sops` keys.
 - **Disk:** uses a temporary disk image by default and cleans it up on exit. Set
   `NIX_DISK_IMAGE=./vm.qcow2 nix run .#vm` to keep state across restarts.
 
-## Running the agent harness in a sandbox
+## Running AI agents in an OpenShell sandbox (`t14gen3`)
 
-### Setting up MCP connections
+On `t14gen3`, AI coding agent harnesses (`codex`, `opencode`, `copilot`, `agy`) are **not** installed directly on the host OS. Instead, they run inside a declarative [OpenShell](https://github.com/ai-openshell/openshell) sandbox backed by rootless Podman:
 
-This only needs to be done once
-```sh
-bash -c '
-  read -r -s -p "GitHub PAT: " github_pat || exit 1
-  printf "\n"
-  [ -n "$github_pat" ] || exit 1
-  printf "%s" "$github_pat" | podman secret create codex-github-pat -
-'
-```
+- **Gateway**: Declarative rootless Podman Quadlet at `/etc/containers/systemd/users/openshell-gateway.container` running the digest-pinned `quay.io/ai-openshell/gateway` image on loopback (`https://127.0.0.1:17670`) with auto-bootstrapped mTLS + sandbox JWT keys in `~/.local/state/openshell/tls`.
+- **CLI**: Static musl `openshell` binary pinned in `pkgs/openshell/pins.json` (neither `nixpkgs` OpenShell nor the upstream OpenShell development flake is used).
+- **Sandbox image**: Declaratively built from this flake (`packages.x86_64-linux.openshell-agent-image`) containing `codex`, `opencode`, `copilot`, `agy`, `nix` (`sandbox = false`), and `qemu_kvm`.
+- **Policies**: `/etc/openshell/policy.yaml` (default, read-write scoped to `/sandbox/workspace`, deny-by-default egress for model providers, GitHub, and Nix binary caches, **no `/dev/kvm`**) and `/etc/openshell/policy-kvm.yaml` (opt-in `--kvm`, adds `/dev/kvm`).
 
-### Running the separate Podman sandbox
+### One-time provider credential setup
 
-The harness is isolated with Podman directly. From the repository root:
+Credentials are never stored in Git or `/nix/store`. After `just switch`, register your model provider(s) with OpenShell:
 
 ```sh
-podman build -t agent-sandbox .
-podman run --rm -it \
-  --userns=keep-id:uid=1000,gid=1000 \
-  --volume "$PWD:/workspace:ro" \
-  --secret codex-github-pat,type=env,target=CODEX_GITHUB_PAT \
-  agent-sandbox
+systemctl --user daemon-reload
+systemctl --user enable --now podman.socket openshell-gateway.service
+openshell gateway add https://127.0.0.1:17670 --local --name openshell
+openshell status
+
+# Example: register an inference provider from an ephemeral shell variable
+export OPENROUTER_API_KEY="..."
+openshell provider create --name openrouter --type openrouter --from-existing
+unset OPENROUTER_API_KEY
 ```
 
-The repository is mounted read-only at `/workspace`, and the container runs as uid/gid 1000.
+### Daily usage
+
+From any repository directory on `t14gen3`:
+
+```sh
+# Standard coding session (no /dev/kvm exposed)
+agent-sandbox
+
+# Run a specific command inside the sandbox
+agent-sandbox -- opencode
+
+# Opt in to /dev/kvm for QEMU/KVM NixOS VM end-to-end tests
+agent-sandbox --kvm -- bash -c 'cd /sandbox/workspace && nix run .#vm'
+```
+
+### Updating OpenShell and flake inputs
+
+```sh
+just update            # updates flake.lock AND pkgs/openshell/pins.json
+just update-openshell  # updates only pkgs/openshell/pins.json
+just test
+just switch
+```
+
+### Post-switch verification checklist (`t14gen3`)
+
+1. Confirm Quadlet gateway is healthy: `systemctl --user status podman.socket openshell-gateway.service && openshell status`.
+2. Confirm host has no agent harnesses installed: `which codex opencode copilot agy` returns not found.
+3. Confirm default sandbox isolation (no `/dev/kvm`, host `~/.ssh` blocked, unlisted egress blocked):
+   ```sh
+   agent-sandbox -- bash -c '
+     command -v codex opencode copilot agy nix qemu-system-x86_64
+     test -w /sandbox/workspace
+     test ! -e /dev/kvm
+     ! ls /home/gorgonzola5000/.ssh 2>/dev/null
+     ! curl -sf --max-time 5 https://example.com >/dev/null
+   '
+   ```
+4. Confirm opt-in KVM access and QEMU/KVM VM e2e execution:
+   ```sh
+   agent-sandbox --kvm -- bash -c 'test -r /dev/kvm -a -w /dev/kvm && echo "KVM OK"'
+   ```
+
 ## Default devcontainer: local and GitHub Codespaces
 
 The default devcontainer only selects a stock image. It does not install

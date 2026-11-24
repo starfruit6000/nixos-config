@@ -1,0 +1,12 @@
+{
+  "version": "0.1.10",
+  "cli": {
+    "url": "https://github.com/ai-openshell/openshell/releases/download/v0.1.10/openshell-x86_64-unknown-linux-musl.tar.gz",
+    "sha256": "2467a09d839bb9af43bf1d649d72e77e596578cbd8e567b6e55a0c504c222f5f"
+  },
+  "images": {
+    "gateway": "quay.io/ai-openshell/gateway:0.1.10@sha256:9ee945079d1f9b784d59232ba38e133b9b2797b821dc5cadb4abfccb51902f1d",
+    "sandbox": "quay.io/ai-openshell/sandbox:0.1.10@sha256:32464032861d3efa30259099a6a9c5541f6b3a5b6bef4eb273d70a7e5d7e994d",
+    "supervisor": "quay.io/ai-openshell/supervisor:0.1.10@sha256:3bfb2f5a145a9e93495870682bf5fda242df76e0f3017a9279355e7606fbf3f2"
+  }
+}

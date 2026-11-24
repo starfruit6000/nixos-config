@@ -49,6 +49,14 @@
       vmConfig = self.nixosConfigurations.vm.config;
     in
     {
+      packages.${system} = {
+        openshell = pkgs.callPackage ./pkgs/openshell { };
+        openshell-agent-image = import ./pkgs/openshell/agent-image.nix {
+          inherit pkgs;
+          lib = nixpkgs.lib;
+        };
+      };
+
       homeConfigurations.portable = home-manager.lib.homeManagerConfiguration {
         pkgs = import nixpkgs {
           system = builtins.currentSystem;
@@ -56,6 +64,7 @@
         };
         modules = [
           ./dotfiles/portable/home-manager.nix
+          ./dotfiles/agents/home-manager.nix
           {
             home.username = builtins.getEnv "DOTFILES_HOME_USER";
             home.homeDirectory = builtins.getEnv "DOTFILES_HOME_PATH";
