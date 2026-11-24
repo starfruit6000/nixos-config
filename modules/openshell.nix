@@ -10,8 +10,8 @@ let
 
   initCertsScript = pkgs.writeShellScript "openshell-gateway-init" ''
     set -euo pipefail
-    mkdir -p "$HOME/.local/state/openshell/tls" "$HOME/.config/openshell"
-    chmod 700 "$HOME/.local/state/openshell" "$HOME/.local/state/openshell/tls"
+    mkdir -p "$HOME/.local/state/openshell/tls" "$HOME/.local/share/openshell" "$HOME/.config/openshell"
+    chmod 700 "$HOME/.local/state/openshell" "$HOME/.local/state/openshell/tls" "$HOME/.local/share/openshell"
 
     if [ ! -f "$HOME/.local/state/openshell/tls/server/tls.crt" ] \
       || [ ! -f "$HOME/.local/state/openshell/tls/jwt/signing.pem" ]; then
@@ -33,10 +33,12 @@ let
 
     [openshell.gateway]
     compute_driver = "podman"
-    tls_cert = "${tlsDir}/server/tls.crt"
-    tls_key = "${tlsDir}/server/tls.key"
-    tls_client_ca = "${tlsDir}/ca.crt"
     guest_tls_ca = "${tlsDir}/ca.crt"
+
+    [openshell.gateway.tls]
+    cert_path = "${tlsDir}/server/tls.crt"
+    key_path = "${tlsDir}/server/tls.key"
+    client_ca_path = "${tlsDir}/ca.crt"
 
     [openshell.gateway.mtls_auth]
     enabled = true
@@ -124,6 +126,18 @@ let
               port: 443
             - host: generativelanguage.googleapis.com
               port: 443
+            - host: oauth2.googleapis.com
+              port: 443
+            - host: www.googleapis.com
+              port: 443
+            - host: cloudcode-pa.googleapis.com
+              port: 443
+            - host: daily-cloudcode-pa.googleapis.com
+              port: 443
+            - host: aicode.googleapis.com
+              port: 443
+            - host: accounts.google.com
+              port: 443
             - host: openrouter.ai
               port: 443
           binaries:
@@ -149,6 +163,7 @@ let
     Volume=%t/podman/podman.sock:/run/podman/podman.sock
     Volume=/etc/openshell/gateway.toml:/etc/openshell/gateway.toml:ro
     Volume=%h/.local/state/openshell:%h/.local/state/openshell
+    Volume=%h/.local/share/openshell:%h/.local/share/openshell
     Volume=%h/.config/openshell:%h/.config/openshell
 
     [Service]
@@ -181,7 +196,7 @@ let
     Options:
       --repo PATH        Host repository directory to mount read-write at /sandbox/workspace
                          (default: current working directory)
-      --name NAME        Explicit OpenShell sandbox name (default: derived from repo + timestamp)
+      --name NAME        Explicit OpenShell sandbox name (default: repo directory name, max 19 chars)
       --policy PATH      Override policy file (default: /etc/openshell/policy.yaml,
                          or /etc/openshell/policy-kvm.yaml when --kvm is set)
       --kvm              Opt in to bind-mounting /dev/kvm read-write for QEMU/KVM VM e2e tests
@@ -261,8 +276,8 @@ let
     fi
 
     if [ -z "$SANDBOX_NAME" ]; then
-      repo_base="$(basename "$REPO_DIR" | tr -cs 'a-zA-Z0-9-' '-' | tr '[:upper:]' '[:lower:]' | sed 's/^-//;s/-$//')"
-      SANDBOX_NAME="''${repo_base:-sandbox}-$(date +%Y%m%d-%H%M%S)"
+      repo_base="$(basename "$REPO_DIR" | tr -cs 'a-zA-Z0-9-' '-' | tr '[:upper:]' '[:lower:]' | sed 's/^-//;s/-$//' | cut -c1-19 | sed 's/-$//')"
+      SANDBOX_NAME="''${repo_base:-sandbox}"
     fi
 
     if [ "$RELOAD_IMAGE" = true ] || ! podman image exists "$IMAGE_REF"; then
@@ -271,8 +286,10 @@ let
     fi
 
     if ! ${openshellCli}/bin/openshell status >/dev/null 2>&1; then
-      ${openshellCli}/bin/openshell gateway add "$GATEWAY_URL" --local --name "$GATEWAY_NAME" >/dev/null 2>&1 || true
-      ${openshellCli}/bin/openshell gateway select "$GATEWAY_NAME" >/dev/null 2>&1 || true
+      if ! ${openshellCli}/bin/openshell gateway select "$GATEWAY_NAME" >/dev/null 2>&1; then
+        ${openshellCli}/bin/openshell gateway add "$GATEWAY_URL" --local --name "$GATEWAY_NAME"
+        ${openshellCli}/bin/openshell gateway select "$GATEWAY_NAME"
+      fi
     fi
 
     if [ "$ENABLE_KVM" = true ]; then
@@ -322,6 +339,8 @@ in
   environment.systemPackages = [
     openshellCli
     agentSandboxScript
+    pkgs.curl
+    pkgs.jq
   ];
 
   environment.etc = {

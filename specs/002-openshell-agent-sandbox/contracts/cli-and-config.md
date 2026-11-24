@@ -40,7 +40,7 @@ Usage: agent-sandbox [OPTIONS] [-- COMMAND [ARGS...]]
 Options:
   --repo PATH        Host repository directory to mount read-write at /sandbox/workspace
                      (default: current working directory)
-  --name NAME        Explicit OpenShell sandbox name (default: derived from repo + timestamp)
+  --name NAME        Explicit OpenShell sandbox name (default: repo directory name, max 19 chars)
   --policy PATH      Override policy file (default: /etc/openshell/policy.yaml,
                      or /etc/openshell/policy-kvm.yaml when --kvm is set)
   --kvm              Opt in to bind-mounting /dev/kvm read-write for QEMU/KVM VM e2e tests
