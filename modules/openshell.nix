@@ -105,6 +105,8 @@ let
             - host: codeload.github.com
               port: 443
           binaries:
+            - path: /nix/store/*/bin/*
+            - path: /nix/store/*/libexec/git-core/*
             - path: /bin/*
         nix_caches:
           endpoints:
@@ -115,6 +117,8 @@ let
             - host: releases.nixos.org
               port: 443
           binaries:
+            - path: /nix/store/*/bin/*
+            - path: /nix/store/*/libexec/git-core/*
             - path: /bin/*
         model_providers:
           endpoints:
@@ -141,6 +145,8 @@ let
             - host: openrouter.ai
               port: 443
           binaries:
+            - path: /nix/store/*/bin/*
+            - path: /nix/store/*/libexec/git-core/*
             - path: /bin/*
     '';
 
