@@ -61,7 +61,7 @@ pkgs.dockerTools.buildLayeredImage {
     ];
 
   fakeRootCommands = ''
-    mkdir -p ./sandbox/workspace ./tmp ./nix/var/nix/profiles ./nix/var/nix/gcroots
+    mkdir -p ./sandbox ./tmp ./nix/var/nix/profiles ./nix/var/nix/gcroots
     chown -R 1000:1000 ./sandbox ./nix/var
     chmod 1777 ./tmp
   '';

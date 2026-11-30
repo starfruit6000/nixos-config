@@ -65,7 +65,6 @@ let
     let
       rwPaths = [
         "/sandbox"
-        "/sandbox/workspace"
         "/tmp"
         "/nix/var"
       ] ++ lib.optional includeKvm "/dev/kvm";
@@ -200,7 +199,7 @@ let
     Usage: agent-sandbox [OPTIONS] [-- COMMAND [ARGS...]]
 
     Options:
-      --repo PATH        Host repository directory to mount read-write at /sandbox/workspace
+      --repo PATH        Host repository directory to upload into /sandbox
                          (default: current working directory)
       --name NAME        Explicit OpenShell sandbox name (default: repo directory name, max 19 chars)
       --policy PATH      Override policy file (default: /etc/openshell/policy.yaml,
@@ -298,42 +297,28 @@ let
       fi
     fi
 
+    EXTRA_CREATE_ARGS=(
+      --name "$SANDBOX_NAME"
+      --from "$IMAGE_REF"
+      --policy "$POLICY_PATH"
+      --upload "$REPO_DIR:/sandbox"
+    )
+    
     if [ "$ENABLE_KVM" = true ]; then
-      DRIVER_CONFIG="$(${pkgs.jq}/bin/jq -nc \
-        --arg repo "$REPO_DIR" \
-        '{
-          podman: {
-            mounts: [
-              { type: "bind", source: $repo, target: "/sandbox/workspace", read_only: false },
-              { type: "bind", source: "/dev/kvm", target: "/dev/kvm", read_only: false }
-            ]
-          }
-        }')"
-    else
-      DRIVER_CONFIG="$(${pkgs.jq}/bin/jq -nc \
-        --arg repo "$REPO_DIR" \
-        '{
-          podman: {
-            mounts: [
-              { type: "bind", source: $repo, target: "/sandbox/workspace", read_only: false }
-            ]
-          }
-        }')"
+      DRIVER_CONFIG="$(${pkgs.jq}/bin/jq -nc '{
+        podman: {
+          mounts: [
+            { type: "bind", source: "/dev/kvm", target: "/dev/kvm", read_only: false }
+          ]
+        }
+      }')"
+      EXTRA_CREATE_ARGS+=(--driver-config-json "$DRIVER_CONFIG")
     fi
-
+    
     if [ "$#" -gt 0 ]; then
-      exec ${openshellCli}/bin/openshell sandbox create \
-        --name "$SANDBOX_NAME" \
-        --from "$IMAGE_REF" \
-        --policy "$POLICY_PATH" \
-        --driver-config-json "$DRIVER_CONFIG" \
-        -- "$@"
+      exec ${openshellCli}/bin/openshell sandbox create "''${EXTRA_CREATE_ARGS[@]}" -- "$@"
     else
-      exec ${openshellCli}/bin/openshell sandbox create \
-        --name "$SANDBOX_NAME" \
-        --from "$IMAGE_REF" \
-        --policy "$POLICY_PATH" \
-        --driver-config-json "$DRIVER_CONFIG"
+      exec ${openshellCli}/bin/openshell sandbox create "''${EXTRA_CREATE_ARGS[@]}"
     fi
   '';
 in

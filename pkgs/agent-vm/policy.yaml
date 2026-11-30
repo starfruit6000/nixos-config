@@ -1,0 +1,70 @@
+# OpenShell-compatible outbound network policy for `agent-vm --fenced`
+# Edits hot-reload automatically without restarting the VM.
+# Everything not listed here is DENIED by default.
+version: 1
+
+network_policies:
+  github:
+    endpoints:
+      - host: github.com
+        port: 443
+      - host: api.github.com
+        port: 443
+      - host: api.githubcopilot.com
+        port: 443
+      - host: objects.githubusercontent.com
+        port: 443
+      - host: raw.githubusercontent.com
+        port: 443
+      - host: codeload.github.com
+        port: 443
+
+  nix_caches:
+    endpoints:
+      - host: cache.nixos.org
+        port: 443
+      - host: channels.nixos.org
+        port: 443
+      - host: releases.nixos.org
+        port: 443
+
+  npm_registry:
+    # Needed for `npx chrome-devtools-mcp@latest`
+    endpoints:
+      - host: registry.npmjs.org
+        port: 443
+
+  model_providers:
+    endpoints:
+      - host: api.openai.com
+        port: 443
+      - host: chatgpt.com
+        port: 443
+      - host: api.anthropic.com
+        port: 443
+      - host: generativelanguage.googleapis.com
+        port: 443
+      - host: oauth2.googleapis.com
+        port: 443
+      - host: www.googleapis.com
+        port: 443
+      - host: cloudcode-pa.googleapis.com
+        port: 443
+      - host: daily-cloudcode-pa.googleapis.com
+        port: 443
+      - host: aicode.googleapis.com
+        port: 443
+      - host: accounts.google.com
+        port: 443
+      - host: openrouter.ai
+        port: 443
+
+# Extra wildcard domains for interactive browsing in Chrome:
+allow_domains:
+  - "google.com"
+  - "*.google.com"
+  - "*.gstatic.com"
+  - "*.googleapis.com"
+  # Add domains you want to browse in fenced mode:
+  # - "example.com"
+  # - "*.example.com"

@@ -26,7 +26,7 @@ On `t14gen3`, AI coding agent harnesses (`codex`, `opencode`, `copilot`, `agy`) 
 - **Gateway**: Declarative rootless Podman Quadlet at `/etc/containers/systemd/users/openshell-gateway.container` running the digest-pinned `quay.io/ai-openshell/gateway` image on loopback (`https://127.0.0.1:17670`) with auto-bootstrapped mTLS + sandbox JWT keys in `~/.local/state/openshell/tls`.
 - **CLI**: Static musl `openshell` binary pinned in `pkgs/openshell/pins.json` (neither `nixpkgs` OpenShell nor the upstream OpenShell development flake is used).
 - **Sandbox image**: Declaratively built from this flake (`packages.x86_64-linux.openshell-agent-image`) containing `codex`, `opencode`, `copilot`, `agy`, `nix` (`sandbox = false`), and `qemu_kvm`.
-- **Policies**: `/etc/openshell/policy.yaml` (default, read-write scoped to `/sandbox/workspace`, deny-by-default egress for model providers, GitHub, and Nix binary caches, **no `/dev/kvm`**) and `/etc/openshell/policy-kvm.yaml` (opt-in `--kvm`, adds `/dev/kvm`).
+- **Policies**: `/etc/openshell/policy.yaml` (default, read-write scoped to `/sandbox`, deny-by-default egress for model providers, GitHub, and Nix binary caches, **no `/dev/kvm`**) and `/etc/openshell/policy-kvm.yaml` (opt-in `--kvm`, adds `/dev/kvm`).
 
 ### One-time provider credential setup
 
@@ -56,7 +56,7 @@ agent-sandbox
 agent-sandbox -- opencode
 
 # Opt in to /dev/kvm for QEMU/KVM NixOS VM end-to-end tests
-agent-sandbox --kvm -- bash -c 'cd /sandbox/workspace && nix run .#vm'
+agent-sandbox --kvm -- bash -c 'cd /sandbox && nix run .#vm'
 ```
 
 ### Updating OpenShell and flake inputs
@@ -76,7 +76,7 @@ just switch
    ```sh
    agent-sandbox -- bash -c '
      command -v codex opencode copilot agy nix qemu-system-x86_64
-     test -w /sandbox/workspace
+     test -w /sandbox
      test ! -e /dev/kvm
      ! ls /home/gorgonzola5000/.ssh 2>/dev/null
      ! curl -sf --max-time 5 https://example.com >/dev/null
@@ -86,6 +86,44 @@ just switch
    ```sh
    agent-sandbox --kvm -- bash -c 'test -r /dev/kvm -a -w /dev/kvm && echo "KVM OK"'
    ```
+
+## Running AI agents in a QEMU/KVM desktop VM sandbox (`t14gen3`)
+
+Like OpenShell, `modules/agent-vm.nix` keeps AI harnesses (`agy`, `opencode`, `codex`, `copilot`) off the `t14gen3` host and runs them inside an isolated **NixOS QEMU/KVM desktop VM** (`hosts/agent-vm.nix`) with Google Chrome pre-wired to `agy`:
+
+- **Desktop window + native host terminal**: Opens a hardware-accelerated QEMU/KVM GTK window (`-cpu host` + VirGL `virtio-vga-gl`) with XFCE + auto-launched Google Chrome, and automatically attaches an interactive `zsh` shell (or your command) straight into **your `t14gen3` terminal** over a passwordless loopback SSH key.
+- **Chrome + `agy` out of the box**: Chrome auto-launches with remote control on `127.0.0.1:9222` and `agy`'s `~/.gemini/config/mcp_config.json` is pre-configured with `chrome-devtools-mcp`. Click around in Chrome inside the VM window and run `agy` right in your host terminal—`agy` sees your open tabs, takes screenshots, inspects the DOM, and checks console/network errors from what you clicked.
+- **Scoped workspace**: Mounts only the target repository directory at `/sandbox` (refusing `/` and `$HOME`, matching `agent-sandbox`), while keeping user dotfiles, Chrome profile, and `agy` state in `/home/sandbox`.
+- **Optional OpenShell-style network fence**: Pass `--fenced` (or `--policy PATH`) to block all direct internet/LAN access and route VM traffic through a host-side allowlist proxy reading `/etc/agent-vm/policy.yaml` (also compatible with `/etc/openshell/policy.yaml`).
+
+### Usage
+
+After `just switch`, run `agent-vm` from any repository directory on `t14gen3` (or test before switching with `just agent-vm` / `nix run .#agent-vm`):
+
+```sh
+# Boot Chrome VM window + drop straight into /sandbox in this terminal
+agent-vm
+
+# Boot Chrome VM window + launch agy directly in this terminal
+agent-vm -- agy
+
+# Launch with a throwaway disk deleted on exit
+agent-vm --ephemeral
+
+# Reset saved disk for this repo (clears Chrome profile / agy login)
+agent-vm --reset
+
+# Lock down outbound network to /etc/agent-vm/policy.yaml (hot-reloads on edit)
+agent-vm --fenced
+
+# Use an existing OpenShell policy file directly
+agent-vm --policy /etc/openshell/policy.yaml
+
+# Open an extra terminal into the running VM
+agent-vm connect
+```
+
+*(If you close Chrome inside the VM, reopen it with `sandbox-chrome` so `agy` stays connected.)*
 
 ## Default devcontainer: local and GitHub Codespaces
 

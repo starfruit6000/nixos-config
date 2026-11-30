@@ -27,6 +27,7 @@
         builtins.elem (nixpkgs.lib.getName pkg) [
           "antigravity-cli"
           "github-copilot-cli"
+          "google-chrome"
         ];
       pkgs = import nixpkgs {
         inherit system;
@@ -47,6 +48,45 @@
         }
       ];
       vmConfig = self.nixosConfigurations.vm.config;
+      mkAgentVm =
+        fenced:
+        nixpkgs.lib.nixosSystem {
+          inherit system;
+          modules = [
+            home-manager.nixosModules.home-manager
+            ./hosts/agent-vm.nix
+            {
+              nixpkgs.config = { inherit allowUnfreePredicate; };
+              agentVm.fenced = fenced;
+              home-manager.useGlobalPkgs = true;
+              home-manager.useUserPackages = true;
+              home-manager.users.sandbox = {
+                imports = [
+                  ./dotfiles/portable/home-manager.nix
+                  ./dotfiles/agents/home-manager.nix
+                ];
+                home.stateVersion = "26.05";
+                home.file.".gemini/config/mcp_config.json".text = builtins.toJSON {
+                  mcpServers = {
+                    chrome-devtools = {
+                      command = "npx";
+                      args = [
+                        "-y"
+                        "chrome-devtools-mcp@latest"
+                        "--browser-url=http://127.0.0.1:9222"
+                      ];
+                    };
+                  };
+                };
+              };
+            }
+          ];
+        };
+      agentVmCli = import ./pkgs/agent-vm {
+        inherit pkgs;
+        vmPackage = self.nixosConfigurations.agent-vm.config.system.build.vm;
+        fencedVmPackage = self.nixosConfigurations.agent-vm-fenced.config.system.build.vm;
+      };
     in
     {
       packages.${system} = {
@@ -55,6 +95,7 @@
           inherit pkgs;
           lib = nixpkgs.lib;
         };
+        agent-vm = agentVmCli;
       };
 
       homeConfigurations.portable = home-manager.lib.homeManagerConfiguration {
@@ -78,6 +119,7 @@
       nixosConfigurations = {
         t14gen3 = nixpkgs.lib.nixosSystem {
           inherit system;
+          specialArgs = { inherit inputs; };
           modules = commonNixosModules ++ [
             ./hosts/t14gen3.nix
             #nur.modules.nixos.default
@@ -94,23 +136,33 @@
             ./hosts/vm.nix
           ];
         };
+
+        agent-vm = mkAgentVm false;
+        agent-vm-fenced = mkAgentVm true;
       };
 
-      apps.${system}.vm = {
-        type = "app";
-        program = toString (
-          pkgs.writeShellScript "run-nixos-vm" ''
-            set -euo pipefail
-            if [ -z "''${NIX_DISK_IMAGE:-}" ]; then
-              tmp_dir=$(mktemp -d)
-              trap 'rm -rf -- "$tmp_dir"' EXIT
-              export NIX_DISK_IMAGE="$tmp_dir/${vmConfig.networking.hostName}.qcow2"
-              ${vmConfig.system.build.vm}/bin/run-${vmConfig.networking.hostName}-vm "$@"
-            else
-              exec ${vmConfig.system.build.vm}/bin/run-${vmConfig.networking.hostName}-vm "$@"
-            fi
-          ''
-        );
+      apps.${system} = {
+        vm = {
+          type = "app";
+          program = toString (
+            pkgs.writeShellScript "run-nixos-vm" ''
+              set -euo pipefail
+              if [ -z "''${NIX_DISK_IMAGE:-}" ]; then
+                tmp_dir=$(mktemp -d)
+                trap 'rm -rf -- "$tmp_dir"' EXIT
+                export NIX_DISK_IMAGE="$tmp_dir/${vmConfig.networking.hostName}.qcow2"
+                ${vmConfig.system.build.vm}/bin/run-${vmConfig.networking.hostName}-vm "$@"
+              else
+                exec ${vmConfig.system.build.vm}/bin/run-${vmConfig.networking.hostName}-vm "$@"
+              fi
+            ''
+          );
+        };
+
+        agent-vm = {
+          type = "app";
+          program = "${agentVmCli}/bin/agent-vm";
+        };
       };
     };
 }

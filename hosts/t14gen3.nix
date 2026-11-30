@@ -4,6 +4,7 @@
   imports = [
     ../hardware-configuration.nix
     ../modules/openshell.nix
+    ../modules/agent-vm.nix
   ];
 
   boot.loader.systemd-boot.enable = true;

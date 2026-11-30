@@ -13,6 +13,10 @@ vm:
     git add .
     nix run .#vm
 
+agent-vm:
+    git add .
+    nix run .#agent-vm
+
 update:
     nix flake update
     ./scripts/update-openshell
