@@ -11,6 +11,10 @@
       url = "github:Mic92/sops-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    disko = {
+      url = "github:nix-community/disko";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
 
 #    nur = {
 #      url = "github:nix-community/NUR";
@@ -19,7 +23,7 @@
   };
 
   outputs =
-    inputs@{ self, nixpkgs, home-manager, sops-nix, ... }:
+    inputs@{ self, nixpkgs, home-manager, sops-nix, disko, ... }:
     let
       system = "x86_64-linux";
       allowUnfreePredicate =
@@ -122,6 +126,8 @@
           specialArgs = { inherit inputs; };
           modules = commonNixosModules ++ [
             ./hosts/t14gen3.nix
+            ./hosts/t14gen3-disko.nix
+            disko.nixosModules.disko
             #nur.modules.nixos.default
             sops-nix.nixosModules.sops
             {
