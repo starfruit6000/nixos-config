@@ -25,13 +25,14 @@ install_status_notify() {
     done
 }
 
-# Records that the install is running (with its PID, so a killed install is not
-# reported as running forever) and adds the login notice to ~/.bashrc once.
-install_status_begin() {
-    install_status_active || return 0
-    install_status_write "running $$" || return 1
-    ! grep -qF "$install_status_marker" "$HOME/.bashrc" 2>/dev/null || return 0
-    cat >> "$HOME/.bashrc" <<'EOF'
+# Appends the login notice to ~/.bashrc. Skipped unless it is a plain writable
+# file: Home Manager replaces it with a read-only symlink once the first install
+# finishes, which also ends the notice.
+install_status_hook() {
+    rc=$HOME/.bashrc
+    { [ -f "$rc" ] && [ ! -L "$rc" ] && [ -w "$rc" ]; } || return 0
+    ! grep -qF "$install_status_marker" "$rc" || return 0
+    cat >> "$rc" <<'EOF'
 
 # >>> dotfiles install status >>>
 case $- in *i*)
@@ -52,6 +53,14 @@ case $- in *i*)
 esac
 # <<< dotfiles install status <<<
 EOF
+}
+
+# Records that the install is running (with its PID, so a killed install is not
+# reported as running forever) and adds the login notice.
+install_status_begin() {
+    install_status_active || return 0
+    install_status_write "running $$" || return 1
+    install_status_hook || :
 }
 
 # $1: succeeded or failed.

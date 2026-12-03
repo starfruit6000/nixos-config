@@ -76,7 +76,7 @@ jobs:
           CODESPACE: ${{ steps.create.outputs.name }}
         run: |
           gh codespace ssh --codespace "$CODESPACE" -- \
-            'grep -qx succeeded ~/.local/state/dotfiles/install-status && grep -qF ">>> dotfiles install status >>>" ~/.bashrc'
+            'grep -qx succeeded ~/.local/state/dotfiles/install-status'
           gh codespace ssh --codespace "$CODESPACE" -- \
             bash -l "/workspaces/${REPO#*/}/scripts/codespaces/check-tools.sh"
 
