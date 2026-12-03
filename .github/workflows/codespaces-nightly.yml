@@ -46,9 +46,12 @@ jobs:
           CODESPACE: ${{ steps.create.outputs.name }}
         run: |
           log=$RUNNER_TEMP/creation.log
+          err=$RUNNER_TEMP/creation.err
           finished=0
-          for _ in $(seq 40); do
-            gh codespace logs --codespace "$CODESPACE" > "$log" 2>/dev/null || true
+          for i in $(seq 40); do
+            state=$(gh codespace view --codespace "$CODESPACE" --json state --jq .state 2>&1 || true)
+            gh codespace logs --codespace "$CODESPACE" > "$log" 2> "$err" || true
+            echo "attempt $i: state=$state, log $(wc -c < "$log") bytes, stderr: $(tail -n 3 "$err" | tr '\n' ' ')"
             grep -qE 'Dotfiles setup: (succeeded|failed)' "$log" && break
             # Creation is over but install.sh never reported: look once more, then stop.
             if grep -qF 'Finished configuring codespace' "$log"; then
