@@ -1,0 +1,93 @@
+name: Codespaces nightly
+
+# Creates a real Codespace for this repository and checks that GitHub ran
+# ./install.sh from the account's dotfiles setting. "Automatically install
+# dotfiles" must be enabled for starfruit6000/nixos-config; if it is not, the
+# result line never appears and this job fails.
+#
+# Requires the CODESPACES_CI_TOKEN secret: a fine-grained personal access token
+# for starfruit6000, limited to this repository, with Codespaces: read and write
+# and Codespaces metadata: read.
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: codespaces-nightly
+  cancel-in-progress: false
+
+jobs:
+  codespace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ secrets.CODESPACES_CI_TOKEN }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Require the token
+        run: |
+          [ -n "$GH_TOKEN" ] || { echo '::error::Secret CODESPACES_CI_TOKEN is not set.'; exit 1; }
+
+      - name: Create the codespace
+        id: create
+        run: |
+          # Short idle timeout and retention so a leaked codespace cleans itself up.
+          name=$(gh codespace create --repo "$REPO" \
+            --machine basicLinux32gb --default-permissions \
+            --display-name "dotfiles-ci-$GITHUB_RUN_ID" \
+            --idle-timeout 30m --retention-period 1h)
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: Check that install.sh reported success
+        env:
+          CODESPACE: ${{ steps.create.outputs.name }}
+        run: |
+          log=$RUNNER_TEMP/creation.log
+          finished=0
+          for _ in $(seq 40); do
+            gh codespace logs --codespace "$CODESPACE" > "$log" 2>/dev/null || true
+            grep -qE 'Dotfiles setup: (succeeded|failed)' "$log" && break
+            # Creation is over but install.sh never reported: look once more, then stop.
+            if grep -qF 'Finished configuring codespace' "$log"; then
+              [ "$finished" -eq 1 ] && break
+              finished=1
+            fi
+            sleep 30
+          done
+
+          echo '::group::creation.log'
+          cat "$log"
+          echo '::endgroup::'
+
+          if grep -qF 'Dotfiles setup: failed' "$log"; then
+            echo '::error::install.sh reported failure; see creation.log above.'
+            exit 1
+          fi
+          if ! grep -qF 'Dotfiles setup: succeeded' "$log"; then
+            echo "::error::install.sh did not report a result. Is \"Automatically install dotfiles\" enabled for $REPO at https://github.com/settings/codespaces?"
+            exit 1
+          fi
+
+      - name: Check the installed tools
+        env:
+          CODESPACE: ${{ steps.create.outputs.name }}
+        run: |
+          gh codespace ssh --codespace "$CODESPACE" -- \
+            bash -l "/workspaces/${REPO#*/}/scripts/codespaces/check-tools.sh"
+
+      # Matches on display name, not the name printed by create, so a codespace
+      # is still removed if creation was cancelled or timed out first. Also
+      # sweeps any left behind by earlier runs; the concurrency group keeps
+      # runs from overlapping.
+      - name: Tear down the codespace
+        if: ${{ always() && env.GH_TOKEN != '' }}
+        run: |
+          set -o pipefail
+          gh codespace list --repo "$REPO" --limit 100 --json name,displayName \
+            --jq '.[] | select(.displayName | startswith("dotfiles-ci-")) | .name' |
+          while read -r name; do
+            gh codespace delete --codespace "$name" --force
+          done
