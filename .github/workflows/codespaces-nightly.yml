@@ -48,7 +48,7 @@ jobs:
           log=$RUNNER_TEMP/creation.log
           err=$RUNNER_TEMP/creation.err
           finished=0
-          for i in $(seq 6); do
+          for i in $(seq 40); do
             state=$(gh codespace view --codespace "$CODESPACE" --json state --jq .state 2>&1 || true)
             # Not `gh codespace logs`: it registers no SSH key, so a runner is denied.
             gh codespace ssh --codespace "$CODESPACE" -- \
