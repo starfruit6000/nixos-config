@@ -91,10 +91,11 @@ Keep the bare `.devcontainer/devcontainer.json` (preserving `specs/001-apply-cod
 ## 5. Policy, Credentials, and Legacy Cleanup
 
 ### Decision
-- **Ownership**: NixOS module `modules/openshell.nix` (imported by `hosts/t14gen3.nix`) exclusively owns `/etc/containers/systemd/users/openshell-gateway.container`, `/etc/openshell/gateway.toml`, `/etc/openshell/policy.yaml`, the `openshell` static CLI package, KVM host prerequisites, and the `agent-sandbox` launcher wrapper. No duplicate Home Manager ownership.
-- **Policy (`/etc/openshell/policy.yaml`)**:
+- **Ownership**: NixOS module `modules/openshell.nix` (imported by `hosts/t14gen3.nix`) exclusively owns `/etc/containers/systemd/users/openshell-gateway.container`, `systemd.user.services.openshell-bootstrap`, `/etc/openshell/gateway.toml`, `/etc/openshell/policy.yaml`, `/etc/openshell/policy-kvm.yaml`, the `openshell` static CLI package, and KVM host prerequisites. No duplicate Home Manager ownership.
+- **Native Templates over Custom Wrapper**: Instead of maintaining a custom `agent-sandbox` CLI wrapper script, `openshell-bootstrap.service` declaratively loads both Nix-built layered OCI images (`openshell-agent-image` and `openshell-agent-kvm-image`) into rootless Podman, registers/selects the local gateway, and reconciles two native OpenShell Sandbox Templates (`agent` and `agent-kvm`). Each image embeds its corresponding policy at `/etc/openshell/policy.yaml` from a shared `pkgs/openshell/policy.nix` helper, so `openshell sandbox create --template agent` and `--template agent-kvm` need neither `--policy` nor `--driver-config-json` on the CLI.
+- **Policy (`pkgs/openshell/policy.nix`)**:
   - `version: 1`
-  - `filesystem_policy`: `include_workdir: true`, `read_only` for system/Nix store paths, `read_write` for `/sandbox`, `/sandbox/workspace`, `/tmp`, `/dev/kvm`, `/nix/var`.
+  - `filesystem_policy`: `include_workdir: true`, `read_only` for system/Nix store paths, `read_write` for `/sandbox`, `/tmp`, `/nix/var` (plus `/dev/kvm` only in the KVM variant).
   - `landlock`: `compatibility: hard_requirement`.
   - `process`: `run_as_user: "sandbox"`, `run_as_group: "sandbox"`.
   - `network_policies`: deny-by-default; explicit allowlists for GitHub (`github.com`, `api.github.com`, `api.githubcopilot.com`, `objects.githubusercontent.com`, `raw.githubusercontent.com`, `codeload.github.com`), Nix caches (`cache.nixos.org`, `channels.nixos.org`, `releases.nixos.org`), and model provider APIs (OpenAI, Anthropic, Google AI/Antigravity, OpenRouter).

@@ -17,12 +17,13 @@ nix build .#openshell
 ```
 Verify `pkgs/openshell/pins.json` pins `version`, `cli.sha256`, and immutable `@sha256:...` digests for `gateway`, `sandbox`, and `supervisor`, and confirm neither `flake.nix` nor `pkgs/openshell/default.nix` references `pkgs.openshell` or `ai-openshell/openshell`'s `flake.nix`.
 
-Verify the generated Quadlet unit and gateway TOML on `t14gen3`:
+Verify the generated Quadlet unit, bootstrap service, and gateway TOML on `t14gen3`:
 ```sh
 nix eval --raw .#nixosConfigurations.t14gen3.config.environment.etc.'"containers/systemd/users/openshell-gateway.container"'.text
 nix eval --raw .#nixosConfigurations.t14gen3.config.environment.etc.'"openshell/gateway.toml"'.text
+nix eval --json .#nixosConfigurations.t14gen3.config.systemd.user.services.openshell-bootstrap.wantedBy
 ```
-**Expected**: `openshell --version` reports `0.1.9`; Quadlet unit references digest-pinned `quay.io/ai-openshell/gateway` with `UserNS=keep-id`, `Network=host`, and `podman.socket` mount; `gateway.toml` pins `compute_driver = "podman"` and digest-pinned `sandbox_runtime_image` and `supervisor_image`.
+**Expected**: `openshell --version` reports `0.1.10`; Quadlet unit references digest-pinned `quay.io/ai-openshell/gateway` with `UserNS=keep-id`, `Network=host`, and `podman.socket` mount; `gateway.toml` pins `compute_driver = "podman"` and digest-pinned `sandbox_runtime_image` and `supervisor_image`; `openshell-bootstrap` is wired to `openshell-gateway.service` and `default.target`.
 
 ### 2. Verify Host vs. Codespaces Agent Separation (FR-006, SC-002)
 ```sh
@@ -53,7 +54,7 @@ nix eval .#nixosConfigurations.vm.config.system.build.toplevel.drvPath
 
 ### 4. NixOS Configuration Dry-Run & Sandbox Image Build (SC-001)
 ```sh
-nix build .#openshell-agent-image --dry-run
+nix build .#openshell-agent-image .#openshell-agent-kvm-image --dry-run
 nix build .#nixosConfigurations.t14gen3.config.system.build.toplevel --dry-run
 ```
 *(On a NixOS host, run `nixos-rebuild dry-run --flake .#t14gen3`.)*
@@ -66,15 +67,17 @@ nix build .#nixosConfigurations.t14gen3.config.system.build.toplevel --dry-run
 
 > **Scope Note**: Live KVM execution is out of scope for GitHub Codespaces and MUST be executed on `t14gen3` after switching.
 
-### 1. Apply Configuration & Verify Quadlet Services
+### 1. Apply Configuration & Verify Quadlet Services + Templates
 ```sh
 just test
 just switch
 systemctl --user daemon-reload
-systemctl --user status podman.socket openshell-gateway.service
+systemctl --user enable --now podman.socket openshell-gateway.service openshell-bootstrap.service
+systemctl --user status podman.socket openshell-gateway.service openshell-bootstrap.service
 openshell status
+openshell sandbox template list
 ```
-**Expected**: Podman's Quadlet generator synthesizes `openshell-gateway.service` from `/etc/containers/systemd/users/openshell-gateway.container`; both `podman.socket` and `openshell-gateway.service` are `active (running)`; `openshell status` reports a healthy local Podman-backed gateway. Verify `which codex opencode copilot agy` returns not found on the host.
+**Expected**: Podman's Quadlet generator synthesizes `openshell-gateway.service` from `/etc/containers/systemd/users/openshell-gateway.container`; `openshell-bootstrap.service` loads both Nix-built images, registers the local gateway, and reconciles the `agent` and `agent-kvm` templates; `openshell status` reports a healthy local Podman-backed gateway; `openshell sandbox template list` shows both `agent` and `agent-kvm`. Verify `which codex opencode copilot agy` returns not found on the host.
 
 ### 2. Configure Provider Credentials (One-Time, Outside Git)
 ```sh
@@ -84,29 +87,29 @@ openshell provider create --name openrouter --type openrouter --from-existing
 ```
 **Expected**: `openshell provider list` shows the configured provider; zero secrets exist in Git or `/nix/store`.
 
-### 3. Launch Default Sandbox & Verify Isolation (SC-005)
+### 3. Launch Default Sandbox Template & Verify Isolation (SC-005)
 ```sh
 cd /path/to/nixos-config
-agent-sandbox -- bash -c '
+openshell sandbox create --template agent --upload "$PWD:/sandbox" -- bash -c '
   command -v codex opencode copilot agy nix qemu-system-x86_64
-  test -w /sandbox/workspace && echo "RW workspace OK"
+  test -w /sandbox && echo "RW workspace OK"
   test ! -e /dev/kvm && echo "KVM absent by default OK"
   ls /home/gorgonzola5000/.ssh 2>/dev/null && echo "FAIL: host ssh readable" || echo "Host isolation OK"
   curl -sf --max-time 5 https://example.com >/dev/null && echo "FAIL: unlisted egress allowed" || echo "Network deny-by-default OK"
 '
 ```
-**Expected**: All four agents + `nix` + `qemu-system-x86_64` are found; `/sandbox/workspace` is writable; `/dev/kvm` is **not** present by default; host `~/.ssh` is inaccessible; `https://example.com` is denied.
+**Expected**: All four agents + `nix` + `qemu-system-x86_64` are found; `/sandbox` is writable; `/dev/kvm` is **not** present by default; host `~/.ssh` is inaccessible; `https://example.com` is denied.
 
-### 4. Execute QEMU/KVM NixOS VM E2E Test Inside Opt-In KVM Sandbox (SC-006)
+### 4. Execute QEMU/KVM NixOS VM E2E Test Inside Opt-In `agent-kvm` Template (SC-006)
 ```sh
 cd /path/to/nixos-config
-agent-sandbox --kvm -- bash -c '
+openshell sandbox create --template agent-kvm --upload "$PWD:/sandbox" -- bash -c '
   test -r /dev/kvm -a -w /dev/kvm && echo "KVM device accessible"
-  cd /sandbox/workspace
+  cd /sandbox
   qemu-system-x86_64 -enable-kvm -display none -m 256 -nographic -no-reboot -kernel /dev/null 2>&1 | head -n 5 || true
 '
 ```
-*(Follow with your repository's NixOS VM e2e test command inside `/sandbox/workspace`.)*
+*(Follow with your repository's NixOS VM e2e test command inside `/sandbox`.)*
 
 **Expected**: `/dev/kvm` is accessible inside the sandbox, QEMU initializes KVM acceleration without falling back to TCG, and the NixOS VM e2e test runs and cleans up temporary disk images on exit.
 
@@ -115,4 +118,5 @@ agent-sandbox --kvm -- bash -c '
 just update   # updates flake.lock AND pkgs/openshell/pins.json
 just test
 just switch
+systemctl --user restart openshell-bootstrap.service
 ```

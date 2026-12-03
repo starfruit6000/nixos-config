@@ -50,9 +50,9 @@ This is a NixOS / Home Manager / Podman Quadlet / OpenShell infrastructure featu
 | Host Groups | `users.users.gorgonzola5000.extraGroups` includes `"kvm"` |
 | Kernel Support | KVM Intel virtualization (`kvm-intel` kernel module available on `t14gen3`) |
 | Container Runtime | Rootless Podman (`virtualisation.podman.enable = true`, user `podman.socket`) |
-| Quadlet Unit | `/etc/containers/systemd/users/openshell-gateway.container` (runs pinned `quay.io/ai-openshell/gateway` image, `UserNS=keep-id`, `Network=host`, mounts `%t/podman/podman.sock:/run/podman/podman.sock`, `/etc/openshell/gateway.toml:/etc/openshell/gateway.toml:ro`, persistent volume `openshell-gateway-state:/var/lib/openshell`, depends on `podman.socket`) |
-| Declarative Files | `/etc/openshell/gateway.toml`, `/etc/openshell/policy.yaml` |
-| Launcher Binary | `agent-sandbox` (installed on `t14gen3` PATH) |
+| Quadlet Unit | `/etc/containers/systemd/users/openshell-gateway.container` (runs pinned `quay.io/ai-openshell/gateway` image, `UserNS=keep-id`, `Network=host`, loopback mTLS `https://127.0.0.1:17670`, mounts `%t/podman/podman.sock`, `/etc/openshell/gateway.toml:ro`, and `~/.local/{state,share}/openshell` + `~/.config/openshell`, depends on `podman.socket`) |
+| Bootstrap Unit | `systemd.user.services.openshell-bootstrap` (loads Nix-built OCI images into Podman when store paths change and reconciles `agent` and `agent-kvm` sandbox templates) |
+| Declarative Files | `/etc/openshell/active_gateway`, `/etc/openshell/gateways/openshell/metadata.json`, `/etc/openshell/gateways/openshell/mtls` (tmpfiles symlink to runtime mTLS bundle), `/etc/openshell/gateway.toml`, `/etc/openshell/policy.yaml`, `/etc/openshell/policy-kvm.yaml` |
 | Owner | NixOS system layer (no Home Manager overlap) |
 
 ---
@@ -61,56 +61,60 @@ This is a NixOS / Home Manager / Podman Quadlet / OpenShell infrastructure featu
 
 | Field | Value | Purpose |
 | ----- | ----- | ------- |
-| `openshell.version` | `2` | Required by OpenShell v0.1.9 preflight |
+| `openshell.version` | `2` | Required by OpenShell v0.1.10 preflight |
 | `openshell.gateway.compute_driver` | `"podman"` | Pins rootless Podman driver |
 | `openshell.drivers.podman.socket_path` | `"/run/podman/podman.sock"` | Container-side path of mounted rootless Podman socket |
 | `openshell.drivers.podman.sandbox_runtime_image` | `pins.images.sandbox` | Digest-pinned trusted sandbox runtime image |
 | `openshell.drivers.podman.supervisor_image` | `pins.images.supervisor` | Digest-pinned trusted supervisor image |
 | `openshell.drivers.podman.health_check_interval_secs` | `10` | Matches packaged gateway readiness behavior |
-| `openshell.drivers.podman.allow_driver_config` | `true` | Permits per-sandbox workspace + `/dev/kvm` mounts |
-| `openshell.drivers.podman.enable_bind_mounts` | `true` | Enables host repo and `/dev/kvm` bind mounts |
+| `openshell.drivers.podman.allow_driver_config` | `true` | Permits template `/dev/kvm` bind mount |
+| `openshell.drivers.podman.enable_bind_mounts` | `true` | Enables `/dev/kvm` bind mount on `agent-kvm` template |
 | `openshell.drivers.podman.resource_admission.enabled` | `false` | Required by OpenShell when bind mounts are enabled |
 
 ---
 
-## 6. Sandbox Policy (`/etc/openshell/policy.yaml`)
+## 6. Sandbox Policy (`pkgs/openshell/policy.nix` → embedded `/etc/openshell/policy.yaml`)
 
 | Section | Configuration | Validation Rule |
 | ------- | ------------- | --------------- |
 | `version` | `1` | OpenShell policy schema v1 |
 | `filesystem_policy.include_workdir` | `true` | Allows writable `/sandbox` |
 | `filesystem_policy.read_only` | System binaries, libraries, `/etc`, `/nix/store` | Denies all unlisted host paths (e.g. `~/.ssh`, `/etc/ssh`) |
-| `filesystem_policy.read_write` | `["/sandbox", "/sandbox/workspace", "/tmp", "/nix/var"]` (plus `"/dev/kvm"` in `/etc/openshell/policy-kvm.yaml` when `--kvm` is passed) | Scopes writes to workspace, temp, Nix state; `/dev/kvm` is opt-in only |
+| `filesystem_policy.read_write` | `["/sandbox", "/tmp", "/nix/var"]` (plus `"/dev/kvm"` in `openshell-agent-kvm-image` & `/etc/openshell/policy-kvm.yaml`) | Scopes writes to workspace, temp, Nix state; `/dev/kvm` is opt-in only |
 | `landlock.compatibility` | `"hard_requirement"` | Fails closed if Landlock cannot be enforced |
-| `process.run_as_user` / `run_as_group` | `"sandbox"` / `"sandbox"` (UID/GID 1000) | Non-root; matches host user ownership on bind mounts |
+| `process.run_as_user` / `run_as_group` | `"sandbox"` / `"sandbox"` (UID/GID 1000) | Non-root |
 | `network_policies` | Explicit rules for model providers, GitHub, Nix caches | Deny-by-default; no unlisted external destinations |
 
 ---
 
-## 7. Sandbox OCI Image (`packages.x86_64-linux.openshell-agent-image`)
+## 7. Sandbox OCI Images (`openshell-agent-image` & `openshell-agent-kvm-image`)
 
 | Attribute | Value / Constraint |
 | --------- | ------------------ |
-| Image Tag | `localhost/nixos-config-openshell-agent:latest` |
-| Contents | Agent Harness Bundle + `nix` + `qemu_kvm` + `git` + `gh` + `spec-kit` + `zsh` + `tmux` + `neovim` + `just` + core POSIX/TLS utilities |
+| Image Tags | `localhost/nixos-config-openshell-agent:latest` (default) and `localhost/nixos-config-openshell-agent-kvm:latest` (KVM policy layer only) |
+| Contents | Agent Harness Bundle + `nix` + `qemu_kvm` + `git` + `gh` + `spec-kit` + `zsh` + `tmux` + `neovim` + `just` + core POSIX/TLS utilities + embedded `/etc/openshell/policy.yaml` |
 | Nix Config (`/etc/nix/nix.conf`) | `experimental-features = nix-command flakes`, `sandbox = false`, `build-users-group =` |
 | User / Workdir | `sandbox` (UID/GID 1000), `WORKDIR /sandbox` |
-| Lifecycle | Built via `nix build .#openshell-agent-image`, loaded into local Podman store on `t14gen3`, referenced by `agent-sandbox` |
+| Lifecycle | Built via flake (`pkgs/openshell/agent-image.nix`), loaded into local rootless Podman by `openshell-bootstrap.service`, referenced by the `agent` and `agent-kvm` gateway templates |
 
 ---
 
 ## 8. Sandbox Session Lifecycle
 
 ```text
-[Host: agent-sandbox <repo-dir>]
+[Boot / `just switch`: systemd user services]
         │
-        ├─ 1. Verify Podman Quadlet openshell-gateway.service & podman.socket are active
-        ├─ 2. Ensure localhost/nixos-config-openshell-agent:latest is loaded in Podman
-        ├─ 3. Resolve absolute <repo-dir> (default: $PWD)
-        ├─ 4. Create/attach OpenShell sandbox via host `openshell` CLI with:
-        │       - policy: /etc/openshell/policy.yaml (or /etc/openshell/policy-kvm.yaml with --kvm)
-        │       - bind mount: <repo-dir> -> /sandbox/workspace (rw)
-        │       - bind mount (only when --kvm): /dev/kvm -> /dev/kvm (rw)
-        └─ 5. Interactive shell / agent invocation inside /sandbox/workspace
-                └─ On exit/delete: container & temp VM disks cleaned up; repo edits persist in <repo-dir>
+        ├─ 1. podman.socket → openshell-gateway.service (Quadlet, mTLS on 127.0.0.1:17670)
+        └─ 2. openshell-bootstrap.service:
+                ├─ Load openshell-agent-image & openshell-agent-kvm-image into Podman if changed
+                ├─ Ensure local gateway `openshell` is registered & selected
+                └─ Reconcile OpenShell templates: `agent` (no KVM) & `agent-kvm` (/dev/kvm bind mount)
+
+[User: openshell sandbox create --template agent|agent-kvm --upload "$PWD:/sandbox" -- <cmd>]
+        │
+        ├─ 1. Gateway resolves workload shape (image + optional /dev/kvm mount) from template
+        ├─ 2. OpenShell loads embedded `/etc/openshell/policy.yaml` from the template's image
+        ├─ 3. Target repository is uploaded into `/sandbox`
+        └─ 4. Interactive shell / agent invocation inside `/sandbox`
+                └─ On delete: container & temp VM disks cleaned up; host files outside workspace untouched
 ```

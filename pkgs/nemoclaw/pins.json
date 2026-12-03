@@ -1,0 +1,15 @@
+{
+  "version": "0.0.145",
+  "rev": "6f36feffb7a0f448194eafef3042e7ad47faa0de",
+  "srcHash": "sha256-6zoSaSu1ZG7NpYv2w0kvsMeKIDDfmHJKR9xywWHanEE=",
+  "npmDepsHash": "sha256-YNn7iZPDbDcevV+5ukQAO7FHFiQIr4I6rGteCdF/epc=",
+  "pluginNpmDepsHash": "sha256-QBVxPSKOgHfXfg29p/OrDs+Xo9lIX+6QFopVE60ZnpE=",
+  "openshellSdkVersion": "0.0.116",
+  "credentialHelper": {
+    "rev": "15bd0dd25b185eafae02a067532fe18718b2be23",
+    "helperUrl": "https://raw.githubusercontent.com/NVIDIA/NemoClaw/15bd0dd25b185eafae02a067532fe18718b2be23/scripts/local-credential-helper.mts",
+    "helperSha256": "f7c255120735307c93767c348bfcd54e7c7008275f9f5215f249e4c1a9daa9be",
+    "formUrl": "https://raw.githubusercontent.com/NVIDIA/NemoClaw/15bd0dd25b185eafae02a067532fe18718b2be23/docs/resources/local-credential-form.html",
+    "formSha256": "cdd85dc6a0b31a8b9773e7ddaacb38a4e8162b0a13b70bebef3dc297ae7a6c44"
+  }
+}

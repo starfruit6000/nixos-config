@@ -3,19 +3,88 @@
 let
   pins = builtins.fromJSON (builtins.readFile ../pkgs/openshell/pins.json);
   openshellCli = pkgs.callPackage ../pkgs/openshell { };
-  agentImage = import ../pkgs/openshell/agent-image.nix { inherit pkgs lib; };
+  mkPolicyYaml = import ../pkgs/openshell/policy.nix { inherit lib; };
+  agentImage = import ../pkgs/openshell/agent-image.nix {
+    inherit pkgs lib;
+    includeKvm = false;
+  };
+  agentKvmImage = import ../pkgs/openshell/agent-image.nix {
+    inherit pkgs lib;
+    includeKvm = true;
+  };
+
+  agentImageRef = "localhost/nixos-config-openshell-agent:latest";
+  agentKvmImageRef = "localhost/nixos-config-openshell-agent-kvm:latest";
+  kvmDriverConfigJson = builtins.toJSON {
+    podman = {
+      mounts = [
+        {
+          type = "bind";
+          source = "/dev/kvm";
+          target = "/dev/kvm";
+          read_only = false;
+        }
+      ];
+    };
+  };
 
   stateDir = "/home/gorgonzola5000/.local/state/openshell";
+  configDir = "/home/gorgonzola5000/.config/openshell";
   tlsDir = "${stateDir}/tls";
+
+  gatewayMetadataJson = builtins.toJSON {
+    name = "openshell";
+    gateway_endpoint = "https://127.0.0.1:17670";
+    is_remote = false;
+    gateway_port = 17670;
+    auth_mode = "mtls";
+  };
+
+  syncMtlsScript = pkgs.writeShellScript "openshell-sync-mtls" ''
+    set -euo pipefail
+    export PATH="${lib.makeBinPath [ pkgs.coreutils ]}:''${PATH:-}"
+
+    tls_dir="$HOME/.local/state/openshell/tls"
+    mtls_dir="$HOME/.config/openshell/gateways/openshell/mtls"
+
+    mkdir -p "$mtls_dir"
+    chmod 700 "$mtls_dir"
+
+    copy_first() {
+      local dst="$1"
+      local mode="$2"
+      shift 2
+      for src in "$@"; do
+        if [ -f "$src" ]; then
+          install -m "$mode" "$src" "$dst"
+          return 0
+        fi
+      done
+      return 1
+    }
+
+    copy_first "$mtls_dir/ca.crt" 0644 \
+      "$tls_dir/ca.crt" \
+      "$tls_dir/client/ca.crt" \
+      "$tls_dir/ca/tls.crt" || true
+    copy_first "$mtls_dir/tls.crt" 0644 \
+      "$tls_dir/client/tls.crt" \
+      "$tls_dir/client.crt" || true
+    copy_first "$mtls_dir/tls.key" 0600 \
+      "$tls_dir/client/tls.key" \
+      "$tls_dir/client.key" || true
+  '';
 
   initCertsScript = pkgs.writeShellScript "openshell-gateway-init" ''
     set -euo pipefail
-    mkdir -p "$HOME/.local/state/openshell/tls" "$HOME/.local/share/openshell" "$HOME/.config/openshell"
-    chmod 700 "$HOME/.local/state/openshell" "$HOME/.local/state/openshell/tls" "$HOME/.local/share/openshell"
+    export PATH="/run/wrappers/bin:/run/current-system/sw/bin:${lib.makeBinPath [ pkgs.coreutils ]}:''${PATH:-}"
+
+    mkdir -p "$HOME/.local/state/openshell/tls" "$HOME/.local/share/openshell" "$HOME/.config/openshell/gateways/openshell/mtls"
+    chmod 700 "$HOME/.local/state/openshell" "$HOME/.local/state/openshell/tls" "$HOME/.local/share/openshell" "$HOME/.config/openshell/gateways/openshell/mtls"
 
     if [ ! -f "$HOME/.local/state/openshell/tls/server/tls.crt" ] \
       || [ ! -f "$HOME/.local/state/openshell/tls/jwt/signing.pem" ]; then
-      exec /run/current-system/sw/bin/podman run --rm --userns=keep-id \
+      podman run --rm --userns=keep-id \
         -e HOME="$HOME" \
         -v "$HOME/.local/state/openshell:$HOME/.local/state/openshell" \
         -v "$HOME/.config/openshell:$HOME/.config/openshell" \
@@ -25,6 +94,8 @@ let
           --server-san 127.0.0.1 \
           --server-san localhost
     fi
+
+    ${syncMtlsScript}
   '';
 
   gatewayToml = ''
@@ -61,94 +132,6 @@ let
     enabled = false
   '';
 
-  mkPolicyYaml = includeKvm:
-    let
-      rwPaths = [
-        "/sandbox"
-        "/tmp"
-        "/nix/var"
-      ] ++ lib.optional includeKvm "/dev/kvm";
-      rwYaml = lib.concatMapStringsSep "\n" (p: "    - ${p}") rwPaths;
-    in
-    ''
-      version: 1
-      filesystem_policy:
-        include_workdir: true
-        read_only:
-          - /bin
-          - /etc
-          - /lib
-          - /lib64
-          - /nix/store
-          - /usr
-        read_write:
-      ${rwYaml}
-      landlock:
-        compatibility: hard_requirement
-      process:
-        run_as_user: "sandbox"
-        run_as_group: "sandbox"
-      network_policies:
-        github:
-          endpoints:
-            - host: github.com
-              port: 443
-            - host: api.github.com
-              port: 443
-            - host: api.githubcopilot.com
-              port: 443
-            - host: objects.githubusercontent.com
-              port: 443
-            - host: raw.githubusercontent.com
-              port: 443
-            - host: codeload.github.com
-              port: 443
-          binaries:
-            - path: /nix/store/*/bin/*
-            - path: /nix/store/*/libexec/git-core/*
-            - path: /bin/*
-        nix_caches:
-          endpoints:
-            - host: cache.nixos.org
-              port: 443
-            - host: channels.nixos.org
-              port: 443
-            - host: releases.nixos.org
-              port: 443
-          binaries:
-            - path: /nix/store/*/bin/*
-            - path: /nix/store/*/libexec/git-core/*
-            - path: /bin/*
-        model_providers:
-          endpoints:
-            - host: api.openai.com
-              port: 443
-            - host: chatgpt.com
-              port: 443
-            - host: api.anthropic.com
-              port: 443
-            - host: generativelanguage.googleapis.com
-              port: 443
-            - host: oauth2.googleapis.com
-              port: 443
-            - host: www.googleapis.com
-              port: 443
-            - host: cloudcode-pa.googleapis.com
-              port: 443
-            - host: daily-cloudcode-pa.googleapis.com
-              port: 443
-            - host: aicode.googleapis.com
-              port: 443
-            - host: accounts.google.com
-              port: 443
-            - host: openrouter.ai
-              port: 443
-          binaries:
-            - path: /nix/store/*/bin/*
-            - path: /nix/store/*/libexec/git-core/*
-            - path: /bin/*
-    '';
-
   quadletUnit = ''
     [Unit]
     Description=OpenShell Gateway (Rootless Podman Quadlet, mTLS)
@@ -180,146 +163,92 @@ let
     WantedBy=default.target
   '';
 
-  agentSandboxScript = pkgs.writeShellScriptBin "agent-sandbox" ''
+  openshellBootstrapScript = pkgs.writeShellScript "openshell-bootstrap" ''
     set -euo pipefail
 
-    IMAGE_REF="localhost/nixos-config-openshell-agent:latest"
-    IMAGE_ARCHIVE="${agentImage}"
-    GATEWAY_URL="https://127.0.0.1:17670"
-    GATEWAY_NAME="openshell"
+    export PATH="/run/wrappers/bin:/run/current-system/sw/bin:${lib.makeBinPath [ openshellCli pkgs.coreutils ]}:''${PATH:-}"
 
-    REPO_DIR="$PWD"
-    SANDBOX_NAME=""
-    POLICY_PATH=""
-    ENABLE_KVM=false
-    RELOAD_IMAGE=false
+    STATE_DIR="$HOME/.local/state/openshell"
+    mkdir -p "$STATE_DIR"
 
-    usage() {
-      cat <<'EOF'
-    Usage: agent-sandbox [OPTIONS] [-- COMMAND [ARGS...]]
+    ${syncMtlsScript}
 
-    Options:
-      --repo PATH        Host repository directory to upload into /sandbox
-                         (default: current working directory)
-      --name NAME        Explicit OpenShell sandbox name (default: repo directory name, max 19 chars)
-      --policy PATH      Override policy file (default: /etc/openshell/policy.yaml,
-                         or /etc/openshell/policy-kvm.yaml when --kvm is set)
-      --kvm              Opt in to bind-mounting /dev/kvm read-write for QEMU/KVM VM e2e tests
-                         (disabled by default to minimize kernel attack surface)
-      --reload-image     Force reloading the Nix-built OCI image into Podman before launch
-      -h, --help         Show usage and exit 0
-    EOF
-    }
-
-    while [ "$#" -gt 0 ]; do
-      case "$1" in
-        --repo)
-          [ "$#" -ge 2 ] || { echo "error: --repo requires a path" >&2; exit 2; }
-          REPO_DIR="$2"
-          shift 2
-          ;;
-        --name)
-          [ "$#" -ge 2 ] || { echo "error: --name requires a value" >&2; exit 2; }
-          SANDBOX_NAME="$2"
-          shift 2
-          ;;
-        --policy)
-          [ "$#" -ge 2 ] || { echo "error: --policy requires a path" >&2; exit 2; }
-          POLICY_PATH="$2"
-          shift 2
-          ;;
-        --kvm)
-          ENABLE_KVM=true
-          shift
-          ;;
-        --reload-image)
-          RELOAD_IMAGE=true
-          shift
-          ;;
-        -h|--help)
-          usage
-          exit 0
-          ;;
-        --)
-          shift
-          break
-          ;;
-        *)
-          echo "error: unknown option '$1' (use '--' before sandbox command)" >&2
-          usage >&2
-          exit 2
-          ;;
-      esac
-    done
-
-    REPO_DIR="$(${pkgs.coreutils}/bin/realpath "$REPO_DIR")"
-    if [ ! -d "$REPO_DIR" ]; then
-      echo "error: repository path does not exist or is not a directory: $REPO_DIR" >&2
-      exit 1
-    fi
-
-    HOME_REAL="$(${pkgs.coreutils}/bin/realpath "$HOME")"
-    if [ "$REPO_DIR" = "/" ] || [ "$REPO_DIR" = "$HOME_REAL" ]; then
-      echo "error: refusing to mount '$REPO_DIR' directly into a sandbox; pass a specific repository directory" >&2
-      exit 1
-    fi
-
-    if [ -z "$POLICY_PATH" ]; then
-      if [ "$ENABLE_KVM" = true ]; then
-        POLICY_PATH="/etc/openshell/policy-kvm.yaml"
-      else
-        POLICY_PATH="/etc/openshell/policy.yaml"
-      fi
-    fi
-
-    if [ "$ENABLE_KVM" = true ]; then
-      if [ ! -c /dev/kvm ] || [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
-        echo "error: --kvm requested, but /dev/kvm is missing or not readable/writable by $(id -un)." >&2
-        echo "Ensure kvm-intel is loaded and your user belongs to the 'kvm' group (re-login after nixos-rebuild switch)." >&2
+    for f in ca.crt tls.crt tls.key; do
+      if [ ! -f "$HOME/.config/openshell/gateways/openshell/mtls/$f" ]; then
+        echo "error: missing mTLS client file $HOME/.config/openshell/gateways/openshell/mtls/$f" >&2
+        ls -laR "$STATE_DIR/tls" >&2 || true
         exit 1
       fi
-    fi
+    done
 
-    if [ -z "$SANDBOX_NAME" ]; then
-      repo_base="$(basename "$REPO_DIR" | tr -cs 'a-zA-Z0-9-' '-' | tr '[:upper:]' '[:lower:]' | sed 's/^-//;s/-$//' | cut -c1-19 | sed 's/-$//')"
-      SANDBOX_NAME="''${repo_base:-sandbox}"
-    fi
+    load_image_if_changed() {
+      local ref="$1"
+      local archive="$2"
+      local stamp="$3"
+      local current=""
 
-    if [ "$RELOAD_IMAGE" = true ] || ! podman image exists "$IMAGE_REF"; then
-      echo "Loading Nix-built sandbox OCI image into Podman..." >&2
-      podman load -i "$IMAGE_ARCHIVE" >/dev/null
-    fi
-
-    if ! ${openshellCli}/bin/openshell status >/dev/null 2>&1; then
-      if ! ${openshellCli}/bin/openshell gateway select "$GATEWAY_NAME" >/dev/null 2>&1; then
-        ${openshellCli}/bin/openshell gateway add "$GATEWAY_URL" --local --name "$GATEWAY_NAME"
-        ${openshellCli}/bin/openshell gateway select "$GATEWAY_NAME"
+      if [ -f "$stamp" ]; then
+        current="$(cat "$stamp")"
       fi
+
+      if [ "$current" != "$archive" ] || ! podman image exists "$ref"; then
+        echo "Loading $ref into rootless Podman..." >&2
+        podman load -i "$archive" >/dev/null
+        printf '%s\n' "$archive" > "$stamp"
+      fi
+    }
+
+    load_image_if_changed "${agentImageRef}" "${agentImage}" "$STATE_DIR/loaded-agent-image"
+    load_image_if_changed "${agentKvmImageRef}" "${agentKvmImage}" "$STATE_DIR/loaded-agent-kvm-image"
+
+    ready=false
+    for _ in $(seq 1 60); do
+      if openshell status >/dev/null 2>&1; then
+        ready=true
+        break
+      fi
+      sleep 1
+    done
+
+    if [ "$ready" != true ]; then
+      echo "error: OpenShell gateway did not become ready in time:" >&2
+      openshell status >&2 || true
+      exit 1
     fi
 
-    EXTRA_CREATE_ARGS=(
-      --name "$SANDBOX_NAME"
-      --from "$IMAGE_REF"
-      --policy "$POLICY_PATH"
-      --upload "$REPO_DIR:/sandbox"
-    )
-    
-    if [ "$ENABLE_KVM" = true ]; then
-      DRIVER_CONFIG="$(${pkgs.jq}/bin/jq -nc '{
-        podman: {
-          mounts: [
-            { type: "bind", source: "/dev/kvm", target: "/dev/kvm", read_only: false }
-          ]
-        }
-      }')"
-      EXTRA_CREATE_ARGS+=(--driver-config-json "$DRIVER_CONFIG")
-    fi
-    
-    if [ "$#" -gt 0 ]; then
-      exec ${openshellCli}/bin/openshell sandbox create "''${EXTRA_CREATE_ARGS[@]}" -- "$@"
-    else
-      exec ${openshellCli}/bin/openshell sandbox create "''${EXTRA_CREATE_ARGS[@]}"
-    fi
+    reconcile_template() {
+      local name="$1"
+      local image_ref="$2"
+      local driver_config="$3"
+      local stamp="$STATE_DIR/template-$name"
+      local desired="$image_ref|$driver_config"
+      local current=""
+
+      if [ -f "$stamp" ]; then
+        current="$(cat "$stamp")"
+      fi
+
+      if [ "$current" = "$desired" ] && openshell sandbox template get "$name" >/dev/null 2>&1; then
+        return 0
+      fi
+
+      echo "Reconciling OpenShell sandbox template '$name'..." >&2
+      openshell sandbox template delete "$name" >/dev/null 2>&1 || true
+
+      if [ -n "$driver_config" ]; then
+        openshell sandbox template create "$name" \
+          --image "$image_ref" \
+          --driver-config-json "$driver_config"
+      else
+        openshell sandbox template create "$name" \
+          --image "$image_ref"
+      fi
+
+      printf '%s\n' "$desired" > "$stamp"
+    }
+
+    reconcile_template "agent" "${agentImageRef}" ""
+    reconcile_template "agent-kvm" "${agentKvmImageRef}" '${kvmDriverConfigJson}'
   '';
 in
 {
@@ -329,15 +258,37 @@ in
 
   environment.systemPackages = [
     openshellCli
-    agentSandboxScript
     pkgs.curl
     pkgs.jq
   ];
 
   environment.etc = {
+    "openshell/active_gateway".text = "openshell\n";
+    "openshell/gateways/openshell/metadata.json".text = gatewayMetadataJson;
     "openshell/gateway.toml".text = gatewayToml;
     "openshell/policy.yaml".text = mkPolicyYaml false;
     "openshell/policy-kvm.yaml".text = mkPolicyYaml true;
     "containers/systemd/users/openshell-gateway.container".text = quadletUnit;
+  };
+
+  # Point the declarative system gateway's mTLS bundle to the runtime-generated
+  # client certs so private keys never enter Git or /nix/store.
+  systemd.tmpfiles.rules = [
+    "L+ /etc/openshell/gateways/openshell/mtls - - - - ${configDir}/gateways/openshell/mtls"
+  ];
+
+  systemd.user.sockets.podman.wantedBy = [ "sockets.target" ];
+
+  systemd.user.services.openshell-bootstrap = {
+    description = "Bootstrap OpenShell OCI images and sandbox templates";
+    requires = [ "podman.socket" "openshell-gateway.service" ];
+    after = [ "podman.socket" "openshell-gateway.service" ];
+    partOf = [ "openshell-gateway.service" ];
+    wantedBy = [ "openshell-gateway.service" "default.target" ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStart = "${openshellBootstrapScript}";
+    };
   };
 }

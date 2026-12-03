@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo="NVIDIA/NemoClaw"
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+repo_root="$(cd -- "$script_dir/.." && pwd)"
+pins_file="$repo_root/pkgs/nemoclaw/pins.json"
+
+for cmd in git jq nix curl; do
+  if ! command -v "$cmd" >/dev/null 2>&1; then
+    echo "error: required command '$cmd' not found" >&2
+    exit 1
+  fi
+done
+
+ref="${1:-lkg}"
+tags_tmp="$(mktemp)"
+work_tmp="$(mktemp -d)"
+trap 'rm -rf "$tags_tmp" "$work_tmp"' EXIT
+
+git ls-remote --tags "https://github.com/${repo}.git" > "$tags_tmp"
+
+rev="$(awk -v r="refs/tags/${ref}^{}" '$2 == r { print $1; exit }' "$tags_tmp")"
+if [ -z "$rev" ]; then
+  rev="$(awk -v r="refs/tags/${ref}" '$2 == r { print $1; exit }' "$tags_tmp")"
+fi
+if [ -z "$rev" ]; then
+  echo "error: could not resolve tag '${ref}' on ${repo}" >&2
+  exit 1
+fi
+
+version="$(
+  awk -v sha="$rev" '$1 == sha && $2 ~ /^refs\/tags\/v[0-9]+\.[0-9]+\.[0-9]+(\^\{\})?$/ {
+    sub(/^refs\/tags\/v/, "", $2);
+    sub(/\^\{\}$/, "", $2);
+    print $2;
+    exit;
+  }' "$tags_tmp"
+)"
+if [ -z "$version" ]; then
+  version="${ref#v}"
+fi
+
+prefetch_json="$(nix store prefetch-file --json --unpack "https://github.com/${repo}/archive/${rev}.tar.gz")"
+src_hash="$(printf '%s' "$prefetch_json" | jq -r '.hash')"
+store_path="$(printf '%s' "$prefetch_json" | jq -r '.storePath')"
+
+sdk_version="$(jq -r '.optionalDependencies["@nvidia/openshell-sdk"] // .dependencies["@nvidia/openshell-sdk"]' "$store_path/package.json")"
+
+jq '.packages[""].devDependencies |= with_entries(select(.key == "typescript" or .key == "@types/node")) | del(.packages[""].optionalDependencies["@nvidia/openshell-sdk"]) | .packages |= with_entries(select(.key == "" or .key == "node_modules/typescript" or .key == "node_modules/@types/node" or .key == "node_modules/undici-types" or ((.value.dev // false) == false and .key != "node_modules/@nvidia/openshell-sdk")))' \
+  "$store_path/package-lock.json" > "$work_tmp/root-lock.json"
+
+jq '.packages[""].devDependencies |= with_entries(select(.key == "typescript" or .key == "@types/node")) | .packages |= with_entries(select(.key == "" or .key == "node_modules/typescript" or .key == "node_modules/@types/node" or .key == "node_modules/undici-types" or ((.value.dev // false) == false)))' \
+  "$store_path/nemoclaw/package-lock.json" > "$work_tmp/plugin-lock.json"
+
+npm_deps_hash="$(nix run "$repo_root#nixosConfigurations.t14gen3.pkgs.prefetch-npm-deps" -- "$work_tmp/root-lock.json")"
+plugin_npm_deps_hash="$(nix run "$repo_root#nixosConfigurations.t14gen3.pkgs.prefetch-npm-deps" -- "$work_tmp/plugin-lock.json")"
+
+tmp_pins="$(mktemp "${pins_file}.XXXXXX")"
+jq \
+  --arg version "$version" \
+  --arg rev "$rev" \
+  --arg srcHash "$src_hash" \
+  --arg npmDepsHash "$npm_deps_hash" \
+  --arg pluginNpmDepsHash "$plugin_npm_deps_hash" \
+  --arg sdkVersion "$sdk_version" \
+  '.version = $version
+   | .rev = $rev
+   | .srcHash = $srcHash
+   | .npmDepsHash = $npmDepsHash
+   | .pluginNpmDepsHash = $pluginNpmDepsHash
+   | .openshellSdkVersion = $sdkVersion' \
+  "$pins_file" > "$tmp_pins"
+
+mv "$tmp_pins" "$pins_file"
+echo "Updated ${pins_file} to NemoClaw v${version} (${rev})"

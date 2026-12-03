@@ -135,6 +135,17 @@ description: "Actionable, dependency-ordered task list for OpenShell Agent Sandb
 
 ---
 
+## Phase 9: Migrate from `agent-sandbox` Wrapper to Native OpenShell Templates (Option A)
+
+**Purpose**: Replace the custom `agent-sandbox` wrapper script with declarative OpenShell Sandbox Templates (`agent` and `agent-kvm`), image-embedded `/etc/openshell/policy.yaml` via two shared-layer Nix OCI images, and a declarative `openshell-bootstrap.service` user unit.
+
+- [X] T025 Extract shared policy generator into `pkgs/openshell/policy.nix` and parameterize `pkgs/openshell/agent-image.nix` (`includeKvm ? false`) to embed `/etc/openshell/policy.yaml` and tag `localhost/nixos-config-openshell-agent:latest` / `localhost/nixos-config-openshell-agent-kvm:latest`; expose `packages.x86_64-linux.openshell-agent-kvm-image` in `flake.nix`
+- [X] T026 Replace `agent-sandbox` in `modules/openshell.nix` with declarative `systemd.user.services.openshell-bootstrap` (loading both images into rootless Podman on store-path changes, registering/selecting the local gateway, and reconciling the `agent` and `agent-kvm` OpenShell templates)
+- [X] T027 Update `README.md` and `specs/002-openshell-agent-sandbox/{contracts/cli-and-config.md,plan.md,data-model.md,quickstart.md,research.md}` to reflect the native `agent` / `agent-kvm` templates and `openshell-bootstrap.service`
+- [ ] T028 Validate `nixos-rebuild dry-run --flake .#t14gen3`, `nix build .#openshell-agent-image .#openshell-agent-kvm-image --dry-run`, and on-`t14gen3` Part B runtime checks (`openshell-bootstrap.service`, `openshell sandbox template list`, `--template agent`, `--template agent-kvm`)
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase Dependencies

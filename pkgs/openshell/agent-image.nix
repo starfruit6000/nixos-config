@@ -1,7 +1,10 @@
-{ pkgs, lib }:
+{ pkgs, lib, includeKvm ? false }:
 
 let
   agentPackages = import ../../dotfiles/agents/packages.nix { inherit pkgs; };
+  mkPolicyYaml = import ./policy.nix { inherit lib; };
+
+  policyFile = pkgs.writeTextDir "etc/openshell/policy.yaml" (mkPolicyYaml includeKvm);
 
   nixConf = pkgs.writeTextDir "etc/nix/nix.conf" ''
     experimental-features = nix-command flakes
@@ -26,7 +29,11 @@ let
   '';
 in
 pkgs.dockerTools.buildLayeredImage {
-  name = "localhost/nixos-config-openshell-agent";
+  name =
+    if includeKvm then
+      "localhost/nixos-config-openshell-agent-kvm"
+    else
+      "localhost/nixos-config-openshell-agent";
   tag = "latest";
 
   contents =
@@ -54,6 +61,7 @@ pkgs.dockerTools.buildLayeredImage {
       pkgs.openssh
       pkgs.dockerTools.binSh
       pkgs.dockerTools.caCertificates
+      policyFile
       nixConf
       passwdFile
       groupFile

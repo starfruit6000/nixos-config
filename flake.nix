@@ -32,16 +32,22 @@
           "antigravity-cli"
           "github-copilot-cli"
           "google-chrome"
+          "ventoy"
+        ];
+      allowInsecurePredicate =
+        pkg:
+        builtins.elem (nixpkgs.lib.getName pkg) [
+          "ventoy"
         ];
       pkgs = import nixpkgs {
         inherit system;
-        config = { inherit allowUnfreePredicate; };
+        config = { inherit allowUnfreePredicate allowInsecurePredicate; };
       };
       commonNixosModules = [
         ./configuration.nix
         home-manager.nixosModules.home-manager
         {
-          nixpkgs.config = { inherit allowUnfreePredicate; };
+          nixpkgs.config = { inherit allowUnfreePredicate allowInsecurePredicate; };
           home-manager.useGlobalPkgs = true;
           home-manager.useUserPackages = true;
           home-manager.extraSpecialArgs = { inherit inputs; };
@@ -52,6 +58,7 @@
         }
       ];
       vmConfig = self.nixosConfigurations.vm.config;
+      testVmConfig = self.nixosConfigurations.test-vm.config;
       mkAgentVm =
         fenced:
         nixpkgs.lib.nixosSystem {
@@ -94,10 +101,17 @@
     in
     {
       packages.${system} = {
+        nemoclaw = pkgs.callPackage ./pkgs/nemoclaw { };
         openshell = pkgs.callPackage ./pkgs/openshell { };
         openshell-agent-image = import ./pkgs/openshell/agent-image.nix {
           inherit pkgs;
           lib = nixpkgs.lib;
+          includeKvm = false;
+        };
+        openshell-agent-kvm-image = import ./pkgs/openshell/agent-image.nix {
+          inherit pkgs;
+          lib = nixpkgs.lib;
+          includeKvm = true;
         };
         agent-vm = agentVmCli;
       };
@@ -138,8 +152,20 @@
 
         vm = nixpkgs.lib.nixosSystem {
           inherit system;
+          specialArgs = { inherit inputs; };
           modules = commonNixosModules ++ [
             ./hosts/vm.nix
+            sops-nix.nixosModules.sops
+            {
+              home-manager.sharedModules = [ sops-nix.homeManagerModules.sops ];
+            }
+          ];
+        };
+
+        test-vm = nixpkgs.lib.nixosSystem {
+          inherit system;
+          modules = commonNixosModules ++ [
+            ./hosts/test-vm.nix
           ];
         };
 
@@ -151,15 +177,79 @@
         vm = {
           type = "app";
           program = toString (
-            pkgs.writeShellScript "run-nixos-vm" ''
+            pkgs.writeShellScript "run-t14gen3-vm" ''
+              set -euo pipefail
+
+              state_root="''${XDG_STATE_HOME:-$HOME/.local/state}/nixos-vm"
+              default_key="$state_root/ssh_host_ed25519_key"
+              key_file="''${VM_SSH_HOST_KEY:-$default_key}"
+
+              if [ ! -f "$key_file" ]; then
+                if [ -n "''${VM_SSH_HOST_KEY:-}" ]; then
+                  echo "error: VM_SSH_HOST_KEY does not exist: $key_file" >&2
+                  exit 1
+                fi
+                mkdir -p "$state_root"
+                chmod 700 "$state_root"
+                ${pkgs.openssh}/bin/ssh-keygen -q -t ed25519 -N "" -C "root@t14gen3-vm" -f "$key_file"
+                chmod 600 "$key_file"
+                chmod 644 "$key_file.pub"
+                echo "Generated dedicated VM sops key at: $key_file" >&2
+              fi
+
+              if [ ! -r "$key_file" ]; then
+                echo "error: VM key is not readable: $key_file" >&2
+                exit 1
+              fi
+
+              if ! ${pkgs.coreutils}/bin/env -i \
+                HOME=/nonexistent \
+                SOPS_AGE_SSH_PRIVATE_KEY_FILE="$key_file" \
+                ${pkgs.sops}/bin/sops decrypt ${./secrets/secrets.enc.yaml} >/dev/null 2>&1; then
+                if [ -r "$key_file.pub" ]; then
+                  pub_key="$(cat "$key_file.pub")"
+                else
+                  pub_key="$(${pkgs.openssh}/bin/ssh-keygen -y -f "$key_file")"
+                fi
+                cat >&2 <<EOF
+              error: VM key ($key_file) cannot decrypt secrets/secrets.enc.yaml yet.
+
+              One-time setup to authorize the VM key without sharing t14gen3's host key:
+                1. Ensure .sops.yaml has under keys:
+                     - &vm $pub_key
+                   and under creation_rules[0].key_groups[0].age:
+                     - *vm
+                2. Re-encrypt secrets:
+                     sops updatekeys secrets/secrets.enc.yaml
+                3. Re-run:
+                     just vm
+
+              (Or run 'just test-vm' for a clean VM without sops secrets.)
+              EOF
+                exit 1
+              fi
+
+              export QEMU_OPTS="''${QEMU_OPTS:+$QEMU_OPTS }-fw_cfg name=opt/vm/ssh_host_ed25519_key,file=$key_file"
+
+              mkdir -p "$state_root"
+              export NIX_DISK_IMAGE="''${NIX_DISK_IMAGE:-$state_root/${vmConfig.networking.hostName}.qcow2}"
+              exec ${vmConfig.system.build.vm}/bin/run-${vmConfig.networking.hostName}-vm "$@"
+            ''
+          );
+        };
+
+        test-vm = {
+          type = "app";
+          program = toString (
+            pkgs.writeShellScript "run-nixos-test-vm" ''
               set -euo pipefail
               if [ -z "''${NIX_DISK_IMAGE:-}" ]; then
                 tmp_dir=$(mktemp -d)
                 trap 'rm -rf -- "$tmp_dir"' EXIT
-                export NIX_DISK_IMAGE="$tmp_dir/${vmConfig.networking.hostName}.qcow2"
-                ${vmConfig.system.build.vm}/bin/run-${vmConfig.networking.hostName}-vm "$@"
+                export NIX_DISK_IMAGE="$tmp_dir/${testVmConfig.networking.hostName}.qcow2"
+                ${testVmConfig.system.build.vm}/bin/run-${testVmConfig.networking.hostName}-vm "$@"
               else
-                exec ${vmConfig.system.build.vm}/bin/run-${vmConfig.networking.hostName}-vm "$@"
+                exec ${testVmConfig.system.build.vm}/bin/run-${testVmConfig.networking.hostName}-vm "$@"
               fi
             ''
           );

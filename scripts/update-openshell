@@ -15,9 +15,23 @@ require_cmd() {
 require_cmd curl
 require_cmd jq
 
+curl_fetch() {
+  local url="$1"
+  shift
+  if ! curl -fsSL -H "User-Agent: nixos-config-update-openshell" "$@" "$url"; then
+    echo "error: request failed for ${url}" >&2
+    return 1
+  fi
+}
+
+gh_headers=(-H "Accept: application/vnd.github+json")
+if [ -n "${GITHUB_TOKEN:-}" ]; then
+  gh_headers+=(-H "Authorization: Bearer ${GITHUB_TOKEN}")
+fi
+
 tag="${1:-}"
 if [ -z "$tag" ]; then
-  tag="$(curl -fsSL "https://api.github.com/repos/${repo}/releases/latest" | jq -r '.tag_name')"
+  tag="$(curl_fetch "https://api.github.com/repos/${repo}/releases/latest" "${gh_headers[@]}" | jq -r '.tag_name')"
 fi
 
 if [ -z "$tag" ] || [ "$tag" = "null" ]; then
@@ -32,7 +46,7 @@ checksums_url="${base_url}/openshell-checksums-sha256.txt"
 cli_url="${base_url}/${cli_asset}"
 
 cli_sha256="$(
-  curl -fsSL "$checksums_url" \
+  curl_fetch "$checksums_url" \
     | awk -v asset="$cli_asset" '$2 == asset { print $1; exit }'
 )"
 
@@ -43,11 +57,29 @@ fi
 
 fetch_quay_digest() {
   local name="$1"
-  local digest
-  digest="$(
-    curl -fsSL "https://quay.io/api/v1/repository/ai-openshell/${name}/tag/?specificTag=${version}&onlyActiveTags=true" \
-      | jq -r '.tags[0].manifest_digest // empty'
+  local token digest
+
+  token="$(
+    curl_fetch "https://quay.io/v2/auth?service=quay.io&scope=repository:ai-openshell/${name}:pull" \
+      | jq -r '.token // empty'
   )"
+  if [ -z "$token" ]; then
+    echo "error: failed to obtain Quay registry token for ai-openshell/${name}" >&2
+    exit 1
+  fi
+
+  digest="$(
+    curl -fsSIL \
+      -H "User-Agent: nixos-config-update-openshell" \
+      -H "Authorization: Bearer ${token}" \
+      -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json" \
+      "https://quay.io/v2/ai-openshell/${name}/manifests/${version}" \
+      | awk 'tolower($1) == "docker-content-digest:" { gsub(/\r/, "", $2); print $2; exit }'
+  )" || {
+    echo "error: failed to fetch OCI manifest digest for quay.io/ai-openshell/${name}:${version}" >&2
+    exit 1
+  }
+
   if [ -z "$digest" ]; then
     echo "error: could not resolve Quay digest for quay.io/ai-openshell/${name}:${version}" >&2
     exit 1
