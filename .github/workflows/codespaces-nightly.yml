@@ -50,7 +50,9 @@ jobs:
           finished=0
           for i in $(seq 6); do
             state=$(gh codespace view --codespace "$CODESPACE" --json state --jq .state 2>&1 || true)
-            gh codespace logs --codespace "$CODESPACE" > "$log" 2> "$err" || true
+            # Not `gh codespace logs`: it registers no SSH key, so a runner is denied.
+            gh codespace ssh --codespace "$CODESPACE" -- \
+              cat /workspaces/.codespaces/.persistedshare/creation.log > "$log" 2> "$err" || true
             echo "attempt $i: state=$state, log $(wc -c < "$log") bytes, stderr: $(tail -n 3 "$err" | tr '\n' ' ')"
             grep -qE 'Dotfiles setup: (succeeded|failed)' "$log" && break
             # Creation is over but install.sh never reported: look once more, then stop.
