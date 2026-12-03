@@ -1,0 +1,36 @@
+name: Codespaces dotfiles
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run install.sh in the devcontainer image
+        run: |
+          image=$(jq -r .image .devcontainer/devcontainer.json)
+          docker run --rm -u vscode -v "$PWD":/src:ro "$image" \
+            /src/scripts/codespaces/verify-install.sh
+
+  devcontainer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      # Builds .devcontainer/devcontainer.json as written (image, sshd feature,
+      # remoteUser) and mimics the variable Codespaces sets.
+      - name: Run install.sh in the built devcontainer
+        uses: devcontainers/ci@v0.3
+        with:
+          push: never
+          env: |
+            CODESPACES=true
+          runCmd: ./scripts/codespaces/verify-install.sh

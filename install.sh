@@ -1,6 +1,22 @@
 #!/bin/sh
 set -eu
 
+# Last line of output, for humans and CI (the Codespaces setup log).
+portable_source=
+report_result() {
+    status=$?
+    trap - EXIT
+    [ -z "$portable_source" ] || rm -rf -- "$portable_source"
+    if [ "$status" -eq 0 ]; then
+        printf '%s\n' 'Dotfiles setup: succeeded'
+    else
+        printf '%s\n' "Dotfiles setup: failed (exit $status)" >&2
+    fi
+    exit "$status"
+}
+trap report_result EXIT
+trap 'exit 1' HUP INT TERM
+
 case $0 in
     */*) entry=$0 ;;
     *) entry=$(command -v "$0") || exit 1 ;;
@@ -28,10 +44,9 @@ export DOTFILES_HOME_USER="$(id -un)" DOTFILES_HOME_PATH="$HOME"
 # Only send the portable module and pinned inputs to Nix, not the checkout's
 # metadata, workstation configuration, or any local credentials.
 portable_source=$(mktemp -d) || bootstrap_error 'Could not create a temporary flake source.'
-trap 'rm -rf -- "$portable_source"' EXIT
 mkdir -p "$portable_source/dotfiles"
 cp -- "$source_root/flake.nix" "$source_root/flake.lock" "$portable_source/"
-cp -R -- "$source_root/dotfiles/portable" "$portable_source/dotfiles/"
+cp -R -- "$source_root/dotfiles/portable" "$source_root/dotfiles/agents" "$portable_source/dotfiles/"
 generation=$(nix --extra-experimental-features 'nix-command flakes' build \
     --impure --no-write-lock-file --no-link --print-out-paths \
     "path:$portable_source#homeConfigurations.portable.activationPackage") ||
