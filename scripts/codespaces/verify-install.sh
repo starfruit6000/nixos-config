@@ -26,4 +26,15 @@ for run in 1 2; do
     }
 done
 bash -l scripts/codespaces/check-tools.sh
+# Only active in Codespaces; the devcontainer job sets CODESPACES=true.
+if [ "${CODESPACES-}" = true ]; then
+    [ "$(cat "${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/install-status")" = succeeded ] || {
+        printf '%s\n' 'install-status was not set to succeeded.' >&2
+        exit 1
+    }
+    grep -qF '>>> dotfiles install status >>>' "$HOME/.bashrc" || {
+        printf '%s\n' 'The login notice was not added to ~/.bashrc.' >&2
+        exit 1
+    }
+fi
 printf '%s\n' 'Dotfiles install verified.'
