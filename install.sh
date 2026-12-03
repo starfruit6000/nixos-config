@@ -41,6 +41,8 @@ case ${HOME-} in
 esac
 ensure_nix
 export DOTFILES_HOME_USER="$(id -un)" DOTFILES_HOME_PATH="$HOME"
+# Home Manager's activation script reads $USER, which non-login callers may not set.
+export USER=${USER:-$DOTFILES_HOME_USER}
 # Only send the portable module and pinned inputs to Nix, not the checkout's
 # metadata, workstation configuration, or any local credentials.
 portable_source=$(mktemp -d) || bootstrap_error 'Could not create a temporary flake source.'
