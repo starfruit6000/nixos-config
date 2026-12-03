@@ -3,14 +3,17 @@ set -eu
 
 # Last line of output, for humans and CI (the Codespaces setup log).
 portable_source=
+status_started=
 report_result() {
     status=$?
     trap - EXIT
     [ -z "$portable_source" ] || rm -rf -- "$portable_source"
     if [ "$status" -eq 0 ]; then
         printf '%s\n' 'Dotfiles setup: succeeded'
+        [ -z "$status_started" ] || install_status_end succeeded || :
     else
         printf '%s\n' "Dotfiles setup: failed (exit $status)" >&2
+        [ -z "$status_started" ] || install_status_end failed || :
     fi
     exit "$status"
 }
@@ -39,6 +42,8 @@ case ${HOME-} in
         [ "$(stat -c %u -- "$HOME")" = "$(id -u)" ] || bootstrap_error 'Use your own writable home.';;
     *) bootstrap_error 'HOME must be an absolute path.';;
 esac
+. "$source_root/scripts/codespaces/install-status.sh"
+install_status_begin && status_started=1 || :
 ensure_nix
 export DOTFILES_HOME_USER="$(id -un)" DOTFILES_HOME_PATH="$HOME"
 # Home Manager's activation script reads $USER, which non-login callers may not set.
