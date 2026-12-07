@@ -14,7 +14,7 @@ let
     sha256 = pins.credentialHelper.formSha256;
   };
 
-  # Child runner invoked by local-credential-helper.mts with OPENROUTER_API_KEY in env.
+  # Child runner invoked by local-credential-helper.mts with GEMINI_API_KEY in env.
   # Because --execution-profile account-home sanitizes PATH/XDG_RUNTIME_DIR/DOCKER_HOST,
   # restore NixOS system paths and rootless Podman socket wiring here before exec'ing nemohermes.
   onboardRunner = pkgs.writeShellScript "nemohermes-onboard-runner" ''
@@ -36,27 +36,43 @@ let
       esac
     fi
 
+    model="gemini-3.6-flash"
+    accept_flag=false
+    extra_args=()
+    while [ "$#" -gt 0 ]; do
+      case "$1" in
+        --yes-i-accept-third-party-software)
+          accept_flag=true
+          shift
+          ;;
+        --model)
+          if [ "$#" -lt 2 ] || [ -z "$2" ]; then
+            echo "error: --model requires a value" >&2
+            exit 2
+          fi
+          model="$2"
+          shift 2
+          ;;
+        --)
+          shift
+          extra_args+=("$@")
+          break
+          ;;
+        *)
+          extra_args+=("$1")
+          shift
+          ;;
+      esac
+    done
+
     export NEMOCLAW_AGENT="hermes"
-    export NEMOCLAW_PROVIDER="openrouter"
-    export NEMOCLAW_MODEL="nvidia/nemotron-3.5-super-vl"
+    export NEMOCLAW_PROVIDER="gemini"
+    export NEMOCLAW_MODEL="$model"
     export NEMOCLAW_SANDBOX_NAME="hermes"
     export NEMOCLAW_POLICY_TIER="balanced"
     export NEMOCLAW_GATEWAY_RUNTIME="podman"
     export NEMOCLAW_DISABLE_TELEMETRY="1"
     export NEMOCLAW_NON_INTERACTIVE="1"
-
-    accept_flag=false
-    extra_args=()
-    for arg in "$@"; do
-      case "$arg" in
-        --yes-i-accept-third-party-software)
-          accept_flag=true
-          ;;
-        *)
-          extra_args+=("$arg")
-          ;;
-      esac
-    done
 
     if [ "$accept_flag" = true ]; then
       export NEMOCLAW_YES="1"
@@ -66,39 +82,51 @@ let
     exec "${nemoclawPkg}/bin/nemohermes" onboard "''${extra_args[@]}"
   '';
 
-  # User-facing onboarding helper for t14gen3: collects OPENROUTER_API_KEY via NVIDIA's
+  # User-facing onboarding helper for t14gen3: collects GEMINI_API_KEY via NVIDIA's
   # reviewed loopback credential form and runs non-interactive Hermes onboarding on Podman.
   nemohermesOnboard = pkgs.writeShellScriptBin "nemohermes-onboard" ''
     set -euo pipefail
 
-    usage() {
-      cat <<'EOF'
-Usage: nemohermes-onboard [--yes] [-- EXTRA_NEMOCLAW_ARGS...]
+    default_model="''${NEMOCLAW_MODEL:-gemini-3.6-flash}"
 
-Launches NVIDIA's reviewed loopback credential form to collect OPENROUTER_API_KEY
-securely (never in shell history or files), then runs non-interactive Hermes onboarding
-for t14gen3 with:
+    usage() {
+      cat <<EOF
+Usage: nemohermes-onboard [--yes] [--model MODEL] [-- EXTRA_NEMOCLAW_ARGS...]
+
+Launches NVIDIA's reviewed loopback credential form to collect GEMINI_API_KEY
+(from https://aistudio.google.com/app/apikey) securely (never in shell history or
+files), then runs non-interactive Hermes onboarding for t14gen3 with:
   - Agent:     hermes
-  - Provider:  openrouter
-  - Model:     nvidia/nemotron-3.5-super-vl
+  - Provider:  gemini (Google AI Studio)
+  - Model:     $default_model
   - Sandbox:   hermes
   - Policy:    balanced
   - Runtime:   podman (rootless)
   - Telemetry: disabled (NEMOCLAW_DISABLE_TELEMETRY=1)
 
 Options:
-  --yes     Accept third-party software notice and confirm non-interactive onboarding
-  -h,--help Show this help
+  --yes          Accept third-party software notice and confirm non-interactive onboarding
+  --model MODEL  Override Gemini model ID (default: gemini-3.6-flash, or \$NEMOCLAW_MODEL)
+  -h,--help      Show this help
 EOF
     }
 
     accepted=false
+    model="$default_model"
     extra_args=()
     while [ "$#" -gt 0 ]; do
       case "$1" in
         --yes)
           accepted=true
           shift
+          ;;
+        --model)
+          if [ "$#" -lt 2 ] || [ -z "$2" ]; then
+            echo "error: --model requires a value" >&2
+            exit 2
+          fi
+          model="$2"
+          shift 2
           ;;
         -h|--help)
           usage
@@ -119,7 +147,7 @@ EOF
     if [ "$accepted" != true ]; then
       printf '%s\n' \
         "Hermes onboarding will pull container images into rootless Podman and install" \
-        "third-party software inside the 'hermes' OpenShell sandbox (OpenRouter, Balanced policy)."
+        "third-party software inside the 'hermes' OpenShell sandbox (Google Gemini / $model, Balanced policy)."
       printf "Accept third-party software notice and continue? [y/N] "
       read -r reply
       case "$reply" in
@@ -133,14 +161,15 @@ EOF
 
     echo "Starting NVIDIA's reviewed local credential form..."
     echo "Open the one-time http://127.0.0.1 URL printed below in your browser, enter"
-    echo "OPENROUTER_API_KEY, click Preview Credentials, then Confirm and Run Approved Command."
+    echo "GEMINI_API_KEY (from https://aistudio.google.com/app/apikey), click Preview"
+    echo "Credentials, then Confirm and Run Approved Command."
 
     exec "${pkgs.nodejs}/bin/node" "${credentialHelper}" \
       --execution-profile account-home \
       --cwd "$HOME" \
       --form "${credentialForm}" \
-      --field OPENROUTER_API_KEY:secret \
-      -- "${onboardRunner}" --yes-i-accept-third-party-software "''${extra_args[@]}"
+      --field GEMINI_API_KEY:secret \
+      -- "${onboardRunner}" --yes-i-accept-third-party-software --model "$model" -- "''${extra_args[@]}"
   '';
 in
 {
