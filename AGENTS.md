@@ -56,3 +56,9 @@ Before opening a PR, run the checks that apply to your changes:
 - **Keep documentation in sync**: Any PR that adds, renames, or removes hosts, VMs, NixOS modules, packages, or `just` commands **must** update both [README.md](README.md) and `AGENTS.md` in the same PR.
 - **Minimal, scoped diffs**: Keep changes focused on the assigned issue. Avoid unrelated formatting sweeps or touching unrelated hosts/modules.
 - **Do not add `CLAUDE.md`**: Keep agent instructions consolidated in `AGENTS.md` (with [.github/copilot-instructions.md](.github/copilot-instructions.md) pointing here).
+
+## Automated PR Review (GitHub)
+
+Scoped code review rules live in [.github/copilot-instructions.md](.github/copilot-instructions.md) and `.github/instructions/` (`nix.instructions.md`, `vm.instructions.md`, `scripts.instructions.md`), with [.github/PULL_REQUEST_TEMPLATE.md](.github/PULL_REQUEST_TEMPLATE.md) for PR checklists.
+
+- **One-time GitHub repository setup**: Enable automatic Copilot code review in **Settings → Rules → Rulesets** (add/edit a branch ruleset targeting `main` and enable **"Automatically request Copilot code review"**). No extra API keys are required.
