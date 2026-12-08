@@ -60,5 +60,3 @@ Before opening a PR, run the checks that apply to your changes:
 ## Automated PR Review (GitHub)
 
 Scoped code review rules live in [.github/copilot-instructions.md](.github/copilot-instructions.md) and `.github/instructions/` (`nix.instructions.md`, `vm.instructions.md`, `scripts.instructions.md`), with [.github/PULL_REQUEST_TEMPLATE.md](.github/PULL_REQUEST_TEMPLATE.md) for PR checklists.
-
-- **One-time GitHub repository setup**: Enable automatic Copilot code review in **Settings → Rules → Rulesets** (add/edit a branch ruleset targeting `main` and enable **"Automatically request Copilot code review"**). No extra API keys are required.

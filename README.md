@@ -120,3 +120,9 @@ agent-vm connect                              # open another shell in the runnin
   ```sh
   ./install.sh
   ```
+
+## Automated PR review
+
+Pull request review instructions live in [.github/copilot-instructions.md](.github/copilot-instructions.md) and `.github/instructions/` (`nix.instructions.md`, `vm.instructions.md`, `scripts.instructions.md`).
+
+- **One-time GitHub setup**: Enable automatic Copilot code review in **Settings → Rules → Rulesets** (add/edit a branch ruleset targeting `main` and enable **"Automatically request Copilot code review"**). No extra API keys are required.
