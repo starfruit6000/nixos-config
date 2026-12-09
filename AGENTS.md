@@ -10,7 +10,7 @@ This repository manages:
 - **Codespaces & devcontainer bootstrap**: [install.sh](install.sh), `scripts/codespaces/`, [.devcontainer/devcontainer.json](.devcontainer/devcontainer.json), [.github/workflows/codespaces-dotfiles.yml](.github/workflows/codespaces-dotfiles.yml), and [.github/workflows/codespaces-nightly.yml](.github/workflows/codespaces-nightly.yml).
 - **Secrets**: Encrypted with `sops-nix` in [secrets/secrets.enc.yaml](secrets/secrets.enc.yaml) and configured via [.sops.yaml](.sops.yaml).
 
-> Note: Legacy sandboxes/VMs (`modules/openshell.nix`, `modules/nemoclaw.nix`, `pkgs/openshell/`, `pkgs/nemoclaw/`, `pkgs/agent-vm/`, `hosts/*vm*.nix`) are slated for removal and replacement with a single isolated Ubuntu Lima VM (tracked in issue #10). Avoid adding new functionality to those legacy components.
+> Note: Legacy VMs (`modules/agent-vm.nix`, `pkgs/agent-vm/`, `hosts/*vm*.nix`) are slated for removal and replacement with a single isolated Ubuntu Lima VM (tracked in issue #10). Avoid adding new functionality to those legacy components.
 
 ## Core Principles
 

@@ -101,18 +101,6 @@
     in
     {
       packages.${system} = {
-        nemoclaw = pkgs.callPackage ./pkgs/nemoclaw { };
-        openshell = pkgs.callPackage ./pkgs/openshell { };
-        openshell-agent-image = import ./pkgs/openshell/agent-image.nix {
-          inherit pkgs;
-          lib = nixpkgs.lib;
-          includeKvm = false;
-        };
-        openshell-agent-kvm-image = import ./pkgs/openshell/agent-image.nix {
-          inherit pkgs;
-          lib = nixpkgs.lib;
-          includeKvm = true;
-        };
         agent-vm = agentVmCli;
       };
 
