@@ -25,7 +25,7 @@ All changes must follow the repository constitution in [.specify/memory/constitu
 
 ## Common Commands & Verification
 
-Check [justfile](justfile) for host commands (`just test`, `just switch`, `just gc`).
+Check [Makefile](Makefile) for host commands (`make test`, `make switch`, `make gc`).
 
 Before opening a PR, run the checks that apply to your changes:
 
@@ -40,7 +40,7 @@ Before opening a PR, run the checks that apply to your changes:
   ```
 - **Dry-run rebuild on `t14gen3`** (when running on the NixOS host):
   ```sh
-  just test
+  make test
   ```
 - **Verify portable dotfiles install in a container** (when touching `install.sh`, `dotfiles/`, or `scripts/codespaces/`):
   ```sh
@@ -51,7 +51,7 @@ Before opening a PR, run the checks that apply to your changes:
 
 ## Working Conventions
 
-- **Keep documentation in sync**: Any PR that adds, renames, or removes hosts, VMs, NixOS modules, packages, or `just` commands **must** update both [README.md](README.md) and `AGENTS.md` in the same PR.
+- **Keep documentation in sync**: Any PR that adds, renames, or removes hosts, VMs, NixOS modules, packages, or `make` targets **must** update both [README.md](README.md) and `AGENTS.md` in the same PR.
 - **Minimal, scoped diffs**: Keep changes focused on the assigned issue. Avoid unrelated formatting sweeps or touching unrelated hosts/modules.
 - **Do not add `CLAUDE.md`**: Keep agent instructions consolidated in `AGENTS.md` (with [.github/copilot-instructions.md](.github/copilot-instructions.md) pointing here).
 
