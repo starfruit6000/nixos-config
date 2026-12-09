@@ -30,7 +30,7 @@ let
     packages: [ca-certificates, curl, git, xz-utils]
     runcmd:
       - [sh, -c, "systemctl reload ssh || systemctl restart ssh"]
-      - [su, "-", "dev", "-c", "git clone --depth 1 https://github.com/starfruit6000/nixos-config.git ~/dotfiles && ~/dotfiles/install.sh"]
+      - [su, "-", "dev", "-c", "[ -d ~/dotfiles/.git ] || { rm -rf ~/dotfiles && git clone --depth 1 https://github.com/starfruit6000/nixos-config.git ~/dotfiles; }; ~/dotfiles/install.sh"]
     EOF
     printf 'instance-id: dev-vm\nlocal-hostname: dev-vm\n' > src/meta-data
     genisoimage -output "$out" -volid cidata -joliet -rock src/user-data src/meta-data
