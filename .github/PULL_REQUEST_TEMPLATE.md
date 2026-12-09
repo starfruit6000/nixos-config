@@ -6,7 +6,7 @@
 
 - [ ] `t14gen3` (NixOS workstation)
 - [ ] `dotfiles` / Codespaces (`homeConfigurations.portable`, `install.sh`)
-- [ ] VM (`vm/`)
+- [ ] VM (`modules/dev-vm.nix`)
 - [ ] CI / workflows / scripts
 - [ ] Docs / agent instructions
 
