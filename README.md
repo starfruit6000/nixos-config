@@ -78,10 +78,10 @@ gh auth setup-git
 
 | Workflow | Jobs (run concurrently) | Trigger | What it tests |
 | :--- | :--- | :--- | :--- |
-| [pr.yml](.github/workflows/pr.yml) | `nixos`, `codespaces` | Every PR & push to `main` | `nix flake check` (`t14gen3` + `dev-vm-isolation`), `t14gen3` & `portable` evals, and `scripts/codespaces/verify-install.sh` in the built devcontainer (`CODESPACES=true`). |
-| [nightly.yml](.github/workflows/nightly.yml) | `codespaces` | Nightly (`03:17 UTC`) & manual | Spins up a real GitHub Codespace (needs `CODESPACES_CI_TOKEN` secret), verifies `Dotfiles setup: succeeded` in `creation.log` and tools over SSH, and deletes it. |
+| [pr.yml](.github/workflows/pr.yml) | `nixos`, `codespaces`, `dev-vm` | Every PR & push to `main` | `nix flake check` (`t14gen3` + `dev-vm-isolation`), `t14gen3` & `portable` evals, `scripts/codespaces/verify-install.sh` in the built devcontainer (`CODESPACES=true`), and `scripts/vm/verify-vm.sh` (Ubuntu 26.04 QEMU boot, isolation & `install.sh`). |
+| [nightly.yml](.github/workflows/nightly.yml) | `codespaces`, `dev-vm` | Nightly (`03:17 UTC`) & manual | Spins up a real GitHub Codespace (needs `CODESPACES_CI_TOKEN` secret) and runs `scripts/vm/verify-vm.sh`. |
 
-Run locally: `nix flake check` or `docker run --rm -u vscode -v "$PWD":/src:ro "$(jq -r .image .devcontainer/devcontainer.json)" /src/scripts/codespaces/verify-install.sh`.
+Run locally: `nix flake check`, `./scripts/vm/verify-vm.sh`, or `docker run --rm -u vscode -v "$PWD":/src:ro "$(jq -r .image .devcontainer/devcontainer.json)" /src/scripts/codespaces/verify-install.sh`.
 
 ## Automated PR review
 
