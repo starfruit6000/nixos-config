@@ -49,7 +49,7 @@ Before opening a PR, run the checks that apply to your changes:
   image=$(jq -r .image .devcontainer/devcontainer.json)
   docker run --rm -u vscode -v "$PWD":/src:ro "$image" /src/scripts/codespaces/verify-install.sh
   ```
-- **Check shell scripts** (when editing `install.sh` or `scripts/`): run `shellcheck` if available and preserve POSIX `sh` compatibility in `install.sh` and `scripts/codespaces/` scripts with `#!/bin/sh`.
+- **Check shell scripts** (when editing `install.sh` or `scripts/`): preserve POSIX `sh` compatibility in `install.sh` and `scripts/codespaces/` scripts with `#!/bin/sh`.
 
 ## Working Conventions
 
