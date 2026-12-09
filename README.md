@@ -2,14 +2,14 @@
 
 Declarative NixOS + Home Manager configuration for `t14gen3` (ThinkPad) and portable dotfiles for GitHub Codespaces.
 
-## Commands (`just`)
+## Commands (`make`)
 
 | Command | Purpose |
 | :--- | :--- |
-| `just test` | Dry-run `nixos-rebuild` for the current host |
-| `just switch` | Rebuild and switch the current host |
-| `just update` | Update `flake.lock` |
-| `just gc` | Garbage-collect and optimize the Nix store |
+| `make test` | Dry-run `nixos-rebuild` for the current host |
+| `make switch` | Rebuild and switch the current host |
+| `make update` | Update `flake.lock` |
+| `make gc` | Garbage-collect and optimize the Nix store |
 
 ## Fresh install / reinstall (`t14gen3`)
 
