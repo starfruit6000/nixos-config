@@ -26,14 +26,6 @@ agent-vm:
 
 update:
     nix flake update
-    ./scripts/update-openshell
-    ./scripts/update-nemoclaw
-
-update-openshell:
-    ./scripts/update-openshell
-
-update-nemoclaw:
-    ./scripts/update-nemoclaw
 
 gc:
     sudo nix-collect-garbage -d

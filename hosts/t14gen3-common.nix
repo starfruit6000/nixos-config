@@ -2,12 +2,10 @@
 
 {
   imports = [
-    ../modules/openshell.nix
-    ../modules/nemoclaw.nix
     ../modules/agent-vm.nix
   ];
 
-  # Allow nested Intel KVM so L1 VMs (`just vm`) can run OpenShell `agent-kvm` / `agent-vm`.
+  # Allow nested Intel KVM so L1 VMs (`just vm`) can run `agent-vm`.
   boot.extraModprobeConfig = "options kvm_intel nested=1";
 
   services.tang = {

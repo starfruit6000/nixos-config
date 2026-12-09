@@ -8,9 +8,8 @@ Declarative NixOS + Home Manager configuration for `t14gen3` (ThinkPad), local t
 | :--- | :--- |
 | `just test` | Dry-run `nixos-rebuild` for the current host |
 | `just switch` | Rebuild and switch the current host |
-| `just update` | Update `flake.lock` and `pkgs/openshell/pins.json` |
-| `just update-openshell` | Update only `pkgs/openshell/pins.json` |
-| `just vm` | Boot persistent `t14gen3`-equivalent VM (OpenShell, `agent-vm`, nested KVM, `sops`) |
+| `just update` | Update `flake.lock` |
+| `just vm` | Boot persistent `t14gen3`-equivalent VM (`agent-vm`, nested KVM, `sops`) |
 | `just vm-reset` | Delete the saved `just vm` disk image |
 | `just test-vm` | Boot ephemeral portable VM (no `t14gen3` modules or `sops` secrets) |
 | `just agent-vm` | Run the Chrome + `agy` desktop sandbox VM from this checkout |
@@ -63,36 +62,6 @@ Disk layout, LUKS, and Btrfs subvolumes are managed by [hosts/t14gen3-disko.nix]
 
 AI harnesses (`codex`, `opencode`, `copilot`, `agy`) are excluded from the `t14gen3` host OS and run inside sandboxes instead.
 
-### OpenShell (Podman + templates)
-
-`modules/openshell.nix` declaratively configures the rootless Podman Quadlet gateway (`https://127.0.0.1:17670`), system-wide gateway metadata (`/etc/openshell/`), and `openshell-bootstrap.service`, which loads both Nix-built images and reconciles two templates (`agent` and `agent-kvm`, each with its policy embedded at `/etc/openshell/policy.yaml`).
-
-Daily usage (run from a repository directory, not `/` or `$HOME`):
-```sh
-# Standard session (no /dev/kvm; moves to Completed on exit unless --no-keep is passed)
-openshell sandbox create --template agent --upload "$PWD:/sandbox" -- opencode
-
-# Throwaway session deleted automatically when you exit
-openshell sandbox create --template agent --no-keep --upload "$PWD:/sandbox"
-
-# Opt-in KVM session for NixOS VM e2e tests
-openshell sandbox create --template agent-kvm --upload "$PWD:/sandbox" -- bash -c 'cd /sandbox && nix run .#test-vm'
-
-# Manage sandboxes
-openshell sandbox list
-openshell sandbox connect <name>
-openshell sandbox stop <name>
-openshell sandbox start <name>
-openshell sandbox delete <name>
-```
-
-Verify after `just switch` (run `systemctl --user restart openshell-bootstrap.service` if images updated):
-```sh
-openshell status && openshell sandbox template list
-openshell sandbox create --template agent --upload "$PWD:/sandbox" -- bash -c 'command -v codex opencode copilot agy nix qemu-system-x86_64 && test ! -e /dev/kvm && ! curl -sf --max-time 5 https://example.com >/dev/null'
-openshell sandbox create --template agent-kvm --upload "$PWD:/sandbox" -- bash -c 'test -r /dev/kvm -a -w /dev/kvm && echo "KVM OK"'
-```
-
 ### `agent-vm` (isolated desktop VM with Chrome + `agy`)
 
 Boots a NixOS VM with Chrome (`127.0.0.1:9222`) wired to `agy` via `chrome-devtools-mcp`, mounts the current repo at `/sandbox`, and attaches a shell in your host terminal:
@@ -101,7 +70,6 @@ Boots a NixOS VM with Chrome (`127.0.0.1:9222`) wired to `agy` via `chrome-devto
 agent-vm                                      # shell in /sandbox + Chrome window
 agent-vm -- agy                               # launch agy directly
 agent-vm --fenced                             # allowlist egress proxy (/etc/agent-vm/policy.yaml)
-agent-vm --policy /etc/openshell/policy.yaml  # fence using an OpenShell policy
 agent-vm --ephemeral                          # throwaway disk deleted on exit
 agent-vm --reset                              # reset saved disk for this repo
 agent-vm connect                              # open another shell in the running VM
