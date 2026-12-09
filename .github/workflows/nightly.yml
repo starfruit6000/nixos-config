@@ -1,13 +1,9 @@
-name: Codespaces nightly
+name: Nightly
 
-# Creates a real Codespace for this repository and checks that GitHub ran
-# ./install.sh from the account's dotfiles setting. "Automatically install
-# dotfiles" must be enabled for starfruit6000/nixos-config; if it is not, the
-# result line never appears and this job fails.
-#
-# Requires the CODESPACES_CI_TOKEN secret: a fine-grained personal access token
-# for starfruit6000, limited to this repository, with Codespaces: read and write
-# and Codespaces metadata: read.
+# Live end-to-end checks that run on a daily schedule (and manual dispatch).
+# The `codespaces` job requires the CODESPACES_CI_TOKEN repository secret: a
+# fine-grained PAT for starfruit6000, limited to this repository, with
+# Codespaces (read and write) and Codespaces metadata (read) permissions.
 on:
   schedule:
     - cron: '17 3 * * *'
@@ -16,11 +12,12 @@ on:
 permissions: {}
 
 concurrency:
-  group: codespaces-nightly
+  group: nightly
   cancel-in-progress: false
 
 jobs:
-  codespace:
+  codespaces:
+    name: codespaces (real GitHub Codespace & creation.log)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
