@@ -5,12 +5,11 @@ Guidance for coding agents working in `starfruit6000/nixos-config`.
 ## Repository Overview
 
 This repository manages:
-- **Workstation (`t14gen3`)**: NixOS + Home Manager configuration ([flake.nix](flake.nix), [configuration.nix](configuration.nix), [home.nix](home.nix), [hosts/t14gen3.nix](hosts/t14gen3.nix), [hosts/t14gen3-disko.nix](hosts/t14gen3-disko.nix), [hosts/t14gen3-common.nix](hosts/t14gen3-common.nix)).
+- **Workstation (`t14gen3`)**: NixOS + Home Manager configuration ([flake.nix](flake.nix), [configuration.nix](configuration.nix), [home.nix](home.nix), [hosts/t14gen3.nix](hosts/t14gen3.nix), [hosts/t14gen3-disko.nix](hosts/t14gen3-disko.nix)).
+- **Always-on isolated Ubuntu VM (`modules/dev-vm.nix`)**: Declarative NixOS `systemd` service (`dev-vm.service`) running Ubuntu 26.04 LTS on QEMU + `cloud-init` with loopback SPICE (`127.0.0.1:5930`), zero host filesystem sharing, `AllowAgentForwarding no`, unprivileged `dev-vm` user, and `./install.sh` provisioning for portable dotfiles + AI CLIs (see [README.md](README.md#isolated-ubuntu-vm-modulesdev-vmnix) for SSH/SPICE/reset workflow and manual GitHub PAT + Ruleset setup).
 - **Portable dotfiles & AI CLIs (`homeConfigurations.portable`)**: Shared Home Manager modules in [dotfiles/portable/home-manager.nix](dotfiles/portable/home-manager.nix) (`zsh`, `tmux`, `git`, `nvim`, `gh`, `spec-kit`) and [dotfiles/agents/home-manager.nix](dotfiles/agents/home-manager.nix) (`opencode`, `agy`, `codex`, `copilot`).
-- **Codespaces & devcontainer bootstrap**: [install.sh](install.sh), `scripts/codespaces/`, [.devcontainer/devcontainer.json](.devcontainer/devcontainer.json), [.github/workflows/codespaces-dotfiles.yml](.github/workflows/codespaces-dotfiles.yml), and [.github/workflows/codespaces-nightly.yml](.github/workflows/codespaces-nightly.yml).
+- **Codespaces & devcontainer bootstrap**: [install.sh](install.sh), `scripts/codespaces/`, [.devcontainer/devcontainer.json](.devcontainer/devcontainer.json), [.github/workflows/pr.yml](.github/workflows/pr.yml), and [.github/workflows/nightly.yml](.github/workflows/nightly.yml).
 - **Secrets**: Encrypted with `sops-nix` in [secrets/secrets.enc.yaml](secrets/secrets.enc.yaml) and configured via [.sops.yaml](.sops.yaml).
-
-> Note: Legacy VMs (`modules/agent-vm.nix`, `pkgs/agent-vm/`, `hosts/*vm*.nix`) are slated for removal and replacement with a single isolated Ubuntu Lima VM (tracked in issue #10). Avoid adding new functionality to those legacy components.
 
 ## Core Principles
 
@@ -27,10 +26,14 @@ All changes must follow the repository constitution in [.specify/memory/constitu
 
 ## Common Commands & Verification
 
-Check [justfile](justfile) for host commands (`just test`, `just switch`, `just gc`).
+Check [Makefile](Makefile) for host commands (`make test`, `make switch`, `make gc`).
 
 Before opening a PR, run the checks that apply to your changes:
 
+- **Run flake checks** (`t14gen3` and `dev-vm-isolation`):
+  ```sh
+  nix flake check
+  ```
 - **Evaluate `t14gen3` NixOS config**:
   ```sh
   nix eval .#nixosConfigurations.t14gen3.config.system.build.toplevel.drvPath
@@ -42,18 +45,22 @@ Before opening a PR, run the checks that apply to your changes:
   ```
 - **Dry-run rebuild on `t14gen3`** (when running on the NixOS host):
   ```sh
-  just test
+  make test
   ```
 - **Verify portable dotfiles install in a container** (when touching `install.sh`, `dotfiles/`, or `scripts/codespaces/`):
   ```sh
   image=$(jq -r .image .devcontainer/devcontainer.json)
   docker run --rm -u vscode -v "$PWD":/src:ro "$image" /src/scripts/codespaces/verify-install.sh
   ```
+- **Verify Ubuntu QEMU VM end-to-end** (when touching `modules/dev-vm.nix`, `install.sh`, or `dotfiles/`, requires `qemu_kvm` + `genisoimage`):
+  ```sh
+  ./scripts/vm/verify-vm.sh
+  ```
 - **Check shell scripts** (when editing `install.sh` or `scripts/`): preserve POSIX `sh` compatibility in `install.sh` and `scripts/codespaces/` scripts with `#!/bin/sh`.
 
 ## Working Conventions
 
-- **Keep documentation in sync**: Any PR that adds, renames, or removes hosts, VMs, NixOS modules, packages, or `just` commands **must** update both [README.md](README.md) and `AGENTS.md` in the same PR.
+- **Keep documentation in sync**: Any PR that adds, renames, or removes hosts, VMs, NixOS modules, packages, or `make` targets **must** update both [README.md](README.md) and `AGENTS.md` in the same PR.
 - **Minimal, scoped diffs**: Keep changes focused on the assigned issue. Avoid unrelated formatting sweeps or touching unrelated hosts/modules.
 - **Do not add `CLAUDE.md`**: Keep agent instructions consolidated in `AGENTS.md` (with [.github/copilot-instructions.md](.github/copilot-instructions.md) pointing here).
 

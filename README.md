@@ -1,19 +1,15 @@
 # nixos-config
 
-Declarative NixOS + Home Manager configuration for `t14gen3` (ThinkPad), local test VMs, and GitHub Codespaces dotfiles.
+Declarative NixOS + Home Manager configuration for `t14gen3` (ThinkPad), an always-on isolated Ubuntu LTS development VM (QEMU + `cloud-init`), and portable dotfiles for GitHub Codespaces.
 
-## Commands (`just`)
+## Commands (`make`)
 
 | Command | Purpose |
 | :--- | :--- |
-| `just test` | Dry-run `nixos-rebuild` for the current host |
-| `just switch` | Rebuild and switch the current host |
-| `just update` | Update `flake.lock` |
-| `just vm` | Boot persistent `t14gen3`-equivalent VM (`agent-vm`, nested KVM, `sops`) |
-| `just vm-reset` | Delete the saved `just vm` disk image |
-| `just test-vm` | Boot ephemeral portable VM (no `t14gen3` modules or `sops` secrets) |
-| `just agent-vm` | Run the Chrome + `agy` desktop sandbox VM from this checkout |
-| `just gc` | Garbage-collect and optimize the Nix store |
+| `make test` | Dry-run `nixos-rebuild` for the current host |
+| `make switch` | Rebuild and switch the current host |
+| `make update` | Update `flake.lock` |
+| `make gc` | Garbage-collect and optimize the Nix store |
 
 ## Fresh install / reinstall (`t14gen3`)
 
@@ -50,44 +46,42 @@ Disk layout, LUKS, and Btrfs subvolumes are managed by [hosts/t14gen3-disko.nix]
    sudo reboot
    ```
 
-## VMs
+## Isolated Ubuntu VM (`modules/dev-vm.nix`)
 
-- `just vm` (`t14gen3-vm`): Mirrors `t14gen3` software, services, nested KVM (`-cpu host`), and `sops-nix` secrets.
-  - Disk: persistent at `~/.local/state/nixos-vm/t14gen3-vm.qcow2` (`NIX_DISK_IMAGE=...` to override, `just vm-reset` to wipe).
-  - SSH / Login: `ssh -p 2222 gorgonzola5000@127.0.0.1` (authorized via `id_ed25519.pub` or password `test`, passwordless `sudo`).
-  - Secrets key: uses a dedicated user-owned key at `~/.local/state/nixos-vm/ssh_host_ed25519_key` (`VM_SSH_HOST_KEY=...` to override). On first run, `just vm` generates the key and prints the `.sops.yaml` + `sops updatekeys` step if it cannot decrypt `secrets/secrets.enc.yaml` yet.
-- `just test-vm` (`nixos-vm`): Ephemeral portable VM (`configuration.nix` + `home.nix` only; no host keys or nested KVM required). Same login and SSH port `2222`.
-
-## AI agent sandboxes (`t14gen3`)
-
-AI harnesses (`codex`, `opencode`, `copilot`, `agy`) are excluded from the `t14gen3` host OS and run inside sandboxes instead.
-
-### `agent-vm` (isolated desktop VM with Chrome + `agy`)
-
-Boots a NixOS VM with Chrome (`127.0.0.1:9222`) wired to `agy` via `chrome-devtools-mcp`, mounts the current repo at `/sandbox`, and attaches a shell in your host terminal:
+Always-on **Ubuntu 26.04 LTS** QEMU VM (`dev-vm.service`) with loopback SPICE display (`127.0.0.1:5930`), zero host filesystem sharing, `AllowAgentForwarding no`, and `./install.sh` dotfiles + AI CLIs (`opencode`, `agy`, `codex`, `copilot`). Runs as unprivileged user `dev-vm` with `ProtectHome = true` and `ProtectSystem = "strict"`.
 
 ```sh
-agent-vm                                      # shell in /sandbox + Chrome window
-agent-vm -- agy                               # launch agy directly
-agent-vm --fenced                             # allowlist egress proxy (/etc/agent-vm/policy.yaml)
-agent-vm --ephemeral                          # throwaway disk deleted on exit
-agent-vm --reset                              # reset saved disk for this repo
-agent-vm connect                              # open another shell in the running VM
+ssh dev-vm                              # SSH in (first boot takes ~5 minutes for ./install.sh)
+remote-viewer spice://127.0.0.1:5930    # attach SPICE display viewer
+systemctl status dev-vm                 # service status
+journalctl -u dev-vm -f                 # systemd logs
 ```
+To reset the VM fresh: `sudo systemctl stop dev-vm && sudo rm -f /var/lib/dev-vm/disk.qcow2 && sudo systemctl start dev-vm`.
 
-(Reopen Chrome inside the VM with `sandbox-chrome` if closed.)
+**Manual GitHub auth (feature-branch-only pushing):** protect `main` with a GitHub Repository Ruleset (require PRs, block force pushes/deletion, no bypass), create a repo-scoped fine-grained PAT (`Contents` + `Pull Requests` read/write), then inside the VM run:
+```sh
+gh auth login --git-protocol https --with-token
+gh auth setup-git
+```
 
 ## Codespaces & devcontainer
 
 `./install.sh` bootstraps Nix (if absent) and activates `homeConfigurations.portable` (Zsh, tmux, Git, Neovim, `gh`, `specify`, and the 4 agent harnesses). Conflicting unmanaged files are backed up with a `.before-home-manager` suffix. It ends with `Dotfiles setup: succeeded` (exit 0) or `Dotfiles setup: failed (exit N)` (nonzero, on stderr).
 
 - GitHub Codespaces: select `starfruit6000/nixos-config` under "Automatically install dotfiles" in [Codespaces settings](https://github.com/settings/codespaces). Setup logs are written to `/workspaces/.codespaces/.persistedshare/creation.log`. The install takes about 5 minutes and the tools only appear once it finishes. In a Codespace, `install.sh` records its state in `~/.local/state/dotfiles/install-status`; a shell opened meanwhile says the install is still running (via a block it appends to `~/.bashrc`, which Home Manager replaces when the install finishes), and when it ends it prints a notice to the terminals you have open (this can overwrite a full-screen program such as `vim`). Then run `exec bash -l`.
-- CI: `.github/workflows/codespaces-dotfiles.yml` runs `scripts/codespaces/verify-install.sh` (install twice and require the `succeeded` line, then check the tools exist) twice: in the bare devcontainer image, and in the devcontainer built from `.devcontainer/devcontainer.json` with `CODESPACES=true`. Run the first locally with `docker run --rm -u vscode -v "$PWD":/src:ro <image> /src/scripts/codespaces/verify-install.sh`.
-- Nightly CI: `.github/workflows/codespaces-nightly.yml` creates a real Codespace, requires the `succeeded` line in `creation.log` (so it fails if "Automatically install dotfiles" is off), checks the tools over SSH, and deletes the codespace (matched by its `dotfiles-ci-*` display name, so leaks from interrupted runs are swept too). It needs a `CODESPACES_CI_TOKEN` repository secret: a fine-grained PAT for `starfruit6000`, limited to this repository, with Codespaces (read and write) and Codespaces metadata (read) permissions.
 - Local devcontainer: `.devcontainer/devcontainer.json` launches a stock Debian container with `sshd`. Inside the container, run:
   ```sh
   ./install.sh
   ```
+
+## CI workflows
+
+| Workflow | Jobs (run concurrently) | Trigger | What it tests |
+| :--- | :--- | :--- | :--- |
+| [pr.yml](.github/workflows/pr.yml) | `nixos`, `codespaces`, `dev-vm` | Every PR & push to `main` | `nix flake check` (`t14gen3` + `dev-vm-isolation`), `t14gen3` & `portable` evals, `scripts/codespaces/verify-install.sh` in the built devcontainer (`CODESPACES=true`), and `scripts/vm/verify-vm.sh` (Ubuntu 26.04 QEMU boot, isolation & `install.sh`). |
+| [nightly.yml](.github/workflows/nightly.yml) | `codespaces`, `dev-vm` | Nightly (`03:17 UTC`) & manual | Spins up a real GitHub Codespace (needs `CODESPACES_CI_TOKEN` secret) and runs `scripts/vm/verify-vm.sh`. |
+
+Run locally: `nix flake check`, `./scripts/vm/verify-vm.sh`, or `docker run --rm -u vscode -v "$PWD":/src:ro "$(jq -r .image .devcontainer/devcontainer.json)" /src/scripts/codespaces/verify-install.sh`.
 
 ## Automated PR review
 
