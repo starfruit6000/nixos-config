@@ -26,7 +26,6 @@
     pkgs.prismlauncher
     pkgs.glab
     pkgs.opentofu
-    pkgs.lima
     pkgs.vlc
   ];
 
@@ -36,6 +35,15 @@
     enableDefaultConfig = false;
     enable = true;
     settings = {
+      "Host dev-vm" = {
+        HostName = "127.0.0.1";
+        Port = 2222;
+        User = "dev";
+        IdentityFile = "~/.ssh/id_ed25519";
+        IdentitiesOnly = true;
+        ForwardAgent = false;
+        StrictHostKeyChecking = "accept-new";
+      };
       "Host gitlab.com" = {
         HostName = "gitlab.com";
         User = "git";

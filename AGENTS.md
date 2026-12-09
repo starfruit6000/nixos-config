@@ -6,6 +6,7 @@ Guidance for coding agents working in `starfruit6000/nixos-config`.
 
 This repository manages:
 - **Workstation (`t14gen3`)**: NixOS + Home Manager configuration ([flake.nix](flake.nix), [configuration.nix](configuration.nix), [home.nix](home.nix), [hosts/t14gen3.nix](hosts/t14gen3.nix), [hosts/t14gen3-disko.nix](hosts/t14gen3-disko.nix)).
+- **Always-on isolated Ubuntu VM (`modules/dev-vm.nix`)**: Declarative NixOS `systemd` service (`dev-vm.service`) running Ubuntu 26.04 LTS on QEMU + `cloud-init` with loopback SPICE (`127.0.0.1:5930`), zero host filesystem sharing, `AllowAgentForwarding no`, unprivileged `dev-vm` user, and `./install.sh` provisioning for portable dotfiles + AI CLIs.
 - **Portable dotfiles & AI CLIs (`homeConfigurations.portable`)**: Shared Home Manager modules in [dotfiles/portable/home-manager.nix](dotfiles/portable/home-manager.nix) (`zsh`, `tmux`, `git`, `nvim`, `gh`, `spec-kit`) and [dotfiles/agents/home-manager.nix](dotfiles/agents/home-manager.nix) (`opencode`, `agy`, `codex`, `copilot`).
 - **Codespaces & devcontainer bootstrap**: [install.sh](install.sh), `scripts/codespaces/`, [.devcontainer/devcontainer.json](.devcontainer/devcontainer.json), [.github/workflows/codespaces-dotfiles.yml](.github/workflows/codespaces-dotfiles.yml), and [.github/workflows/codespaces-nightly.yml](.github/workflows/codespaces-nightly.yml).
 - **Secrets**: Encrypted with `sops-nix` in [secrets/secrets.enc.yaml](secrets/secrets.enc.yaml) and configured via [.sops.yaml](.sops.yaml).

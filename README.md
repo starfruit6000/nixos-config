@@ -1,6 +1,6 @@
 # nixos-config
 
-Declarative NixOS + Home Manager configuration for `t14gen3` (ThinkPad) and portable dotfiles for GitHub Codespaces.
+Declarative NixOS + Home Manager configuration for `t14gen3` (ThinkPad), an always-on isolated Ubuntu LTS development VM (QEMU + `cloud-init`), and portable dotfiles for GitHub Codespaces.
 
 ## Commands (`make`)
 
@@ -45,6 +45,24 @@ Disk layout, LUKS, and Btrfs subvolumes are managed by [hosts/t14gen3-disko.nix]
    sudo nixos-install --flake .#t14gen3
    sudo reboot
    ```
+
+## Isolated Ubuntu VM (`modules/dev-vm.nix`)
+
+Always-on **Ubuntu 26.04 LTS** QEMU VM (`dev-vm.service`) with loopback SPICE display (`127.0.0.1:5930`), zero host filesystem sharing, `AllowAgentForwarding no`, and `./install.sh` dotfiles + AI CLIs (`opencode`, `agy`, `codex`, `copilot`). Runs as unprivileged user `dev-vm` with `ProtectHome = true` and `ProtectSystem = "strict"`.
+
+```sh
+ssh dev-vm                              # SSH in (first boot takes ~5 minutes for ./install.sh)
+remote-viewer spice://127.0.0.1:5930    # attach SPICE display viewer
+systemctl status dev-vm                 # service status
+journalctl -u dev-vm -f                 # systemd logs
+```
+To reset the VM fresh: `sudo systemctl stop dev-vm && sudo rm -f /var/lib/dev-vm/disk.qcow2 && sudo systemctl start dev-vm`.
+
+**Manual GitHub auth (feature-branch-only pushing):** protect `main` with a GitHub Repository Ruleset (require PRs, block force pushes/deletion, no bypass), create a repo-scoped fine-grained PAT (`Contents` + `Pull Requests` read/write), then inside the VM run:
+```sh
+gh auth login --git-protocol https --with-token
+gh auth setup-git
+```
 
 ## Codespaces & devcontainer
 

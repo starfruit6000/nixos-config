@@ -3,6 +3,7 @@
 {
   imports = [
     ../hardware-configuration.nix
+    ../modules/dev-vm.nix
   ];
 
   boot.loader.systemd-boot.enable = true;

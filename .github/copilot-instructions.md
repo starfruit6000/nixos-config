@@ -15,7 +15,7 @@ Follow all repository rules, architecture conventions, security guardrails, and 
 Follow the path-scoped review rules in `.github/instructions/` (`nix.instructions.md`, `vm.instructions.md`, `scripts.instructions.md`) and prioritize catching:
 
 - Plaintext secrets, tokens, or credentials entering Git or `/nix/store`.
-- Weakened VM isolation (any non-empty `mounts` or `ssh.forwardAgent: true` in `vm/**`).
+- Weakened VM isolation (any `-virtfs`/`9p`/`virtiofs` host mounts, `AllowAgentForwarding yes`, or `ForwardAgent = true` for `dev-vm`).
 - Duplicate ownership of the same config file between NixOS and Home Manager.
 - Unrequested `flake.lock` changes or edits to `secrets/secrets.enc.yaml`.
 - Missing `README.md` / `AGENTS.md` updates when hosts, VMs, modules, CI, or `Makefile` targets change.
