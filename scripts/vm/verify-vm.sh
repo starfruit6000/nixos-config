@@ -125,8 +125,9 @@ vm_ssh 'bash -euo pipefail -c '\''
         echo "error: unexpected host filesystem mount in /proc/mounts" >&2
         exit 1
     fi
-    sudo sshd -T | grep -qx "allowagentforwarding no"
-    sudo sshd -T | grep -qx "passwordauthentication no"
+    sshd_cfg="$(sudo sshd -T)"
+    grep -qx "allowagentforwarding no" <<< "$sshd_cfg"
+    grep -qx "passwordauthentication no" <<< "$sshd_cfg"
     [ ! -e "$HOME/.ssh/id_ed25519" ]
 '\'''
 
