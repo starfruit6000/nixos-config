@@ -96,7 +96,7 @@
             assert sshDevVm.data.ForwardAgent == false;
             pkgs.runCommand "check-dev-vm-isolation" { } ''
               set -euo pipefail
-              if grep -E '(-virtfs|virtiofs|9pnet|fsdev)' ${execStart}; then
+              if grep -E '(-virtfs|virtiofs|9p|fsdev)' ${execStart}; then
                 echo "error: dev-vm ExecStart must not configure host filesystem sharing" >&2
                 exit 1
               fi
