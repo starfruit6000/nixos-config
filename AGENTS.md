@@ -52,6 +52,10 @@ Before opening a PR, run the checks that apply to your changes:
   image=$(jq -r .image .devcontainer/devcontainer.json)
   docker run --rm -u vscode -v "$PWD":/src:ro "$image" /src/scripts/codespaces/verify-install.sh
   ```
+- **Verify Ubuntu QEMU VM end-to-end** (when touching `modules/dev-vm.nix`, `install.sh`, or `dotfiles/`, requires `qemu_kvm` + `genisoimage`):
+  ```sh
+  ./scripts/vm/verify-vm.sh
+  ```
 - **Check shell scripts** (when editing `install.sh` or `scripts/`): preserve POSIX `sh` compatibility in `install.sh` and `scripts/codespaces/` scripts with `#!/bin/sh`.
 
 ## Working Conventions
