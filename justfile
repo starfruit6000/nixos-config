@@ -9,21 +9,6 @@ test:
     git add .
     nixos-rebuild dry-run --flake .
 
-vm:
-    git add .
-    nix run .#vm
-
-vm-reset:
-    rm -f "${XDG_STATE_HOME:-$HOME/.local/state}/nixos-vm/t14gen3-vm.qcow2"
-
-test-vm:
-    git add .
-    nix run .#test-vm
-
-agent-vm:
-    git add .
-    nix run .#agent-vm
-
 update:
     nix flake update
 

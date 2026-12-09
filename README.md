@@ -1,6 +1,6 @@
 # nixos-config
 
-Declarative NixOS + Home Manager configuration for `t14gen3` (ThinkPad), local test VMs, and GitHub Codespaces dotfiles.
+Declarative NixOS + Home Manager configuration for `t14gen3` (ThinkPad) and portable dotfiles for GitHub Codespaces.
 
 ## Commands (`just`)
 
@@ -9,10 +9,6 @@ Declarative NixOS + Home Manager configuration for `t14gen3` (ThinkPad), local t
 | `just test` | Dry-run `nixos-rebuild` for the current host |
 | `just switch` | Rebuild and switch the current host |
 | `just update` | Update `flake.lock` |
-| `just vm` | Boot persistent `t14gen3`-equivalent VM (`agent-vm`, nested KVM, `sops`) |
-| `just vm-reset` | Delete the saved `just vm` disk image |
-| `just test-vm` | Boot ephemeral portable VM (no `t14gen3` modules or `sops` secrets) |
-| `just agent-vm` | Run the Chrome + `agy` desktop sandbox VM from this checkout |
 | `just gc` | Garbage-collect and optimize the Nix store |
 
 ## Fresh install / reinstall (`t14gen3`)
@@ -49,33 +45,6 @@ Disk layout, LUKS, and Btrfs subvolumes are managed by [hosts/t14gen3-disko.nix]
    sudo nixos-install --flake .#t14gen3
    sudo reboot
    ```
-
-## VMs
-
-- `just vm` (`t14gen3-vm`): Mirrors `t14gen3` software, services, nested KVM (`-cpu host`), and `sops-nix` secrets.
-  - Disk: persistent at `~/.local/state/nixos-vm/t14gen3-vm.qcow2` (`NIX_DISK_IMAGE=...` to override, `just vm-reset` to wipe).
-  - SSH / Login: `ssh -p 2222 gorgonzola5000@127.0.0.1` (authorized via `id_ed25519.pub` or password `test`, passwordless `sudo`).
-  - Secrets key: uses a dedicated user-owned key at `~/.local/state/nixos-vm/ssh_host_ed25519_key` (`VM_SSH_HOST_KEY=...` to override). On first run, `just vm` generates the key and prints the `.sops.yaml` + `sops updatekeys` step if it cannot decrypt `secrets/secrets.enc.yaml` yet.
-- `just test-vm` (`nixos-vm`): Ephemeral portable VM (`configuration.nix` + `home.nix` only; no host keys or nested KVM required). Same login and SSH port `2222`.
-
-## AI agent sandboxes (`t14gen3`)
-
-AI harnesses (`codex`, `opencode`, `copilot`, `agy`) are excluded from the `t14gen3` host OS and run inside sandboxes instead.
-
-### `agent-vm` (isolated desktop VM with Chrome + `agy`)
-
-Boots a NixOS VM with Chrome (`127.0.0.1:9222`) wired to `agy` via `chrome-devtools-mcp`, mounts the current repo at `/sandbox`, and attaches a shell in your host terminal:
-
-```sh
-agent-vm                                      # shell in /sandbox + Chrome window
-agent-vm -- agy                               # launch agy directly
-agent-vm --fenced                             # allowlist egress proxy (/etc/agent-vm/policy.yaml)
-agent-vm --ephemeral                          # throwaway disk deleted on exit
-agent-vm --reset                              # reset saved disk for this repo
-agent-vm connect                              # open another shell in the running VM
-```
-
-(Reopen Chrome inside the VM with `sandbox-chrome` if closed.)
 
 ## Codespaces & devcontainer
 
