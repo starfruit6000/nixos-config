@@ -19,14 +19,12 @@
     "typec"
   ];
 
-  boot.kernelModules = [ "kvm-intel" ];
-  boot.extraModprobeConfig = "options kvm_intel nested=1";
-
   virtualisation.libvirtd.enable = true;
   programs.virt-manager.enable = true;
 
   users.users.gorgonzola5000.extraGroups = [ "kvm" "libvirtd" ];
 
+  hardware.bluetooth.enable = true;
   services.fwupd.enable = true;
 
   networking.hostName = "t14gen3";
