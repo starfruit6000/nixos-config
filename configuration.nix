@@ -24,17 +24,6 @@
 
   services.displayManager.sddm.enable = true;
   services.desktopManager.plasma6.enable = true;
-  services.desktopManager.gnome = {
-    enable = true;
-    extraGSettingsOverrides = ''
-      [org.gnome.desktop.input-sources]
-      sources=[('xkb', 'pl')]
-    '';
-    extraGSettingsOverridePackages = [ pkgs.gsettings-desktop-schemas ];
-  };
-
-  # Both desktops provide a default SSH password helper; select one explicitly.
-  programs.ssh.askPassword = "${pkgs.kdePackages.ksshaskpass}/bin/ksshaskpass";
 
   programs.firefox.enable = true;
 
@@ -67,7 +56,6 @@
     fluxcd
     velero
     # azure-cli
-    gnumake
     fwupd
     wireguard-tools
     bazel

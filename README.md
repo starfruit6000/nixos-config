@@ -1,90 +1,55 @@
 # nixos-config
 
-Declarative NixOS + Home Manager configuration for `t14gen3` (ThinkPad), an always-on isolated Ubuntu LTS development VM (QEMU + `cloud-init`), and portable dotfiles for GitHub Codespaces.
+NixOS configuration for my workstation
 
-## Commands (`make`)
+## Hardware
 
-| Command | Purpose |
+| Component | Spec |
 | :--- | :--- |
-| `make test` | Dry-run `nixos-rebuild` for the current host |
-| `make switch` | Rebuild and switch the current host |
-| `make update` | Update `flake.lock` |
-| `make gc` | Garbage-collect and optimize the Nix store |
+| Host | ThinkPad T14 Gen 3 |
+| CPU | Intel Core i5-1235U |
+| Memory | 40 GB DDR4 |
+| Storage | WD Black SN7100 1TB |
 
-## Fresh install / reinstall (`t14gen3`)
-
-Disk layout, LUKS, and Btrfs subvolumes are managed by [hosts/t14gen3-disko.nix](hosts/t14gen3-disko.nix).
-
-1. Boot the NixOS live ISO, connect to the network, and clone this repo:
-   ```sh
-   git clone https://github.com/starfruit6000/nixos-config.git && cd nixos-config
-   ```
-2. Partition, encrypt, format, and mount at `/mnt` with `disko`:
-   ```sh
-   sudo nix --experimental-features "nix-command flakes" run github:nix-community/disko -- \
-     --mode destroy,format,mount ./hosts/t14gen3-disko.nix
-   ```
-3. Generate `hardware-configuration.nix` without filesystems (so `disko` stays the sole owner of mounts and LUKS):
-   ```sh
-   sudo nixos-generate-config --root /mnt --no-filesystems --show-hardware-config > hardware-configuration.nix
-   ```
-4. Generate the new host SSH key under `/mnt` and authorize it in `.sops.yaml` so `sops-nix` can decrypt secrets on first boot:
-   ```sh
-   sudo install -d -m 0755 /mnt/etc/ssh
-   sudo ssh-keygen -t ed25519 -N "" -C "root@t14gen3" -f /mnt/etc/ssh/ssh_host_ed25519_key
-   cat /mnt/etc/ssh/ssh_host_ed25519_key.pub
-   ```
-   Replace `&root` in `.sops.yaml` with that public key, then re-encrypt `secrets/secrets.enc.yaml` using your `&admin` key:
-   ```sh
-   SOPS_AGE_SSH_PRIVATE_KEY_FILE=/path/to/admin-key \
-     nix --experimental-features "nix-command flakes" run nixpkgs#sops -- updatekeys secrets/secrets.enc.yaml
-   ```
-5. Install NixOS and reboot:
-   ```sh
-   git add hardware-configuration.nix .sops.yaml secrets/secrets.enc.yaml
-   sudo nixos-install --flake .#t14gen3
-   sudo reboot
-   ```
-
-## Isolated Ubuntu VM (`modules/dev-vm.nix`)
-
-Always-on **Ubuntu 26.04 LTS** QEMU VM (`dev-vm.service`) with loopback SPICE display (`127.0.0.1:5930`), zero host filesystem sharing, `AllowAgentForwarding no`, and `./install.sh` dotfiles + AI CLIs (`opencode`, `agy`, `codex`, `copilot`). Runs as unprivileged user `dev-vm` with `ProtectHome = true` and `ProtectSystem = "strict"`.
+## Bootstrap
 
 ```sh
-ssh dev-vm                              # SSH in (first boot takes ~5 minutes for ./install.sh)
-remote-viewer spice://127.0.0.1:5930    # attach SPICE display viewer
-systemctl status dev-vm                 # service status
-journalctl -u dev-vm -f                 # systemd logs
-```
-To reset the VM fresh: `sudo systemctl stop dev-vm && sudo rm -f /var/lib/dev-vm/disk.qcow2 && sudo systemctl start dev-vm`.
+# Boot the NixOS live ISO, connect to the network, and clone the repo
+git clone https://github.com/starfruit6000/nixos-config.git && cd nixos-config
 
-**Manual GitHub auth (feature-branch-only pushing):** protect `main` with a GitHub Repository Ruleset (require PRs, block force pushes/deletion, no bypass), create a repo-scoped fine-grained PAT (`Contents` + `Pull Requests` read/write), then inside the VM run:
+# Partition, encrypt, format, and mount at /mnt
+sudo nix --experimental-features "nix-command flakes" run github:nix-community/disko -- --mode destroy,format,mount ./hosts/t14gen3-disko.nix
+
+# Generate hardware-configuration.nix without filesystems (disko owns mounts/LUKS)
+sudo nixos-generate-config --root /mnt --no-filesystems --show-hardware-config > hardware-configuration.nix
+
+# Generate host SSH key and replace &root in .sops.yaml with the printed pubkey
+sudo install -d -m 0755 /mnt/etc/ssh
+sudo ssh-keygen -t ed25519 -N "" -C "root@t14gen3" -f /mnt/etc/ssh/ssh_host_ed25519_key
+cat /mnt/etc/ssh/ssh_host_ed25519_key.pub
+
+# Re-encrypt secrets/secrets.enc.yaml using the &admin key
+SOPS_AGE_SSH_PRIVATE_KEY_FILE=/path/to/admin-key nix --experimental-features "nix-command flakes" run nixpkgs#sops -- updatekeys secrets/secrets.enc.yaml
+
+# Install and reboot
+git add hardware-configuration.nix .sops.yaml secrets/secrets.enc.yaml
+sudo nixos-install --flake .#t14gen3
+sudo reboot
+```
+
+## Commands
+
 ```sh
-gh auth login --git-protocol https --with-token
-gh auth setup-git
+# Dry-run rebuild
+nixos-rebuild dry-run --flake .
+
+# Rebuild and switch
+nixos-rebuild switch --elevate=sudo --flake .
+
+# Update flake.lock
+nix flake update
+
+# Garbage-collect and optimize the Nix store
+sudo nix-collect-garbage -d && sudo nix-store --optimize
 ```
 
-## Codespaces & devcontainer
-
-`./install.sh` bootstraps Nix (if absent) and activates `homeConfigurations.portable` (Zsh, tmux, Git, Neovim, `gh`, `specify`, and the 4 agent harnesses). Conflicting unmanaged files are backed up with a `.before-home-manager` suffix. It ends with `Dotfiles setup: succeeded` (exit 0) or `Dotfiles setup: failed (exit N)` (nonzero, on stderr).
-
-- GitHub Codespaces: select `starfruit6000/nixos-config` under "Automatically install dotfiles" in [Codespaces settings](https://github.com/settings/codespaces). Setup logs are written to `/workspaces/.codespaces/.persistedshare/creation.log`. The install takes about 5 minutes and the tools only appear once it finishes. In a Codespace, `install.sh` records its state in `~/.local/state/dotfiles/install-status`; a shell opened meanwhile says the install is still running (via a block it appends to `~/.bashrc`, which Home Manager replaces when the install finishes), and when it ends it prints a notice to the terminals you have open (this can overwrite a full-screen program such as `vim`). Then run `exec bash -l`.
-- Local devcontainer: `.devcontainer/devcontainer.json` launches a stock Debian container with `sshd`. Inside the container, run:
-  ```sh
-  ./install.sh
-  ```
-
-## CI workflows
-
-| Workflow | Jobs (run concurrently) | Trigger | What it tests |
-| :--- | :--- | :--- | :--- |
-| [pr.yml](.github/workflows/pr.yml) | `nixos`, `codespaces`, `dev-vm` | Every PR & push to `main` | `nix flake check` (`t14gen3` + `dev-vm-isolation`), `t14gen3` & `portable` evals, `scripts/codespaces/verify-install.sh` in the built devcontainer (`CODESPACES=true`), and `scripts/vm/verify-vm.sh` (Ubuntu 26.04 QEMU boot, isolation & `install.sh`). |
-| [nightly.yml](.github/workflows/nightly.yml) | `codespaces`, `dev-vm` | Nightly (`03:17 UTC`) & manual | Spins up a real GitHub Codespace (needs `CODESPACES_CI_TOKEN` secret) and runs `scripts/vm/verify-vm.sh`. |
-
-Run locally: `nix flake check`, `./scripts/vm/verify-vm.sh`, or `docker run --rm -u vscode -v "$PWD":/src:ro "$(jq -r .image .devcontainer/devcontainer.json)" /src/scripts/codespaces/verify-install.sh`.
-
-## Automated PR review
-
-Pull request review instructions live in [.github/copilot-instructions.md](.github/copilot-instructions.md) and `.github/instructions/` (`nix.instructions.md`, `vm.instructions.md`, `scripts.instructions.md`).
-
-- **One-time GitHub setup**: Enable automatic Copilot code review in **Settings → Rules → Rulesets** (add/edit a branch ruleset targeting `main` and enable **"Automatically request Copilot code review"**). No extra API keys are required.

@@ -5,6 +5,13 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: Git ref to check out
+        required: false
+        type: string
+        default: ""
 
 concurrency:
   group: pr-${{ github.workflow }}-${{ github.ref }}
@@ -12,68 +19,18 @@ concurrency:
 
 jobs:
   nixos:
-    name: nixos (eval t14gen3 & portable, dev-vm isolation)
+    name: nixos (eval t14gen3)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - uses: cachix/install-nix-action@v31
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
-
-      - name: Run flake checks (t14gen3, dev-vm-isolation)
-        run: nix flake check
 
       - name: Evaluate t14gen3 NixOS configuration
         run: nix eval .#nixosConfigurations.t14gen3.config.system.build.toplevel.drvPath
-
-      - name: Evaluate portable Home Manager configuration
-        env:
-          DOTFILES_HOME_USER: test
-          DOTFILES_HOME_PATH: /tmp/test
-        run: nix eval --impure .#homeConfigurations.portable.activationPackage.drvPath
-
-  codespaces:
-    name: codespaces (devcontainer install.sh)
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Run install.sh in the built devcontainer
-        uses: devcontainers/ci@v0.3
-        with:
-          push: never
-          env: |
-            CODESPACES=true
-          runCmd: ./scripts/codespaces/verify-install.sh
-
-  dev-vm:
-    name: dev-vm (Ubuntu 26.04 QEMU boot, isolation & install.sh)
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Enable KVM access if present
-        run: |
-          if [ -e /dev/kvm ]; then
-            sudo chmod 666 /dev/kvm
-            ls -l /dev/kvm
-          else
-            echo "warning: /dev/kvm not available; QEMU will use software emulation" >&2
-          fi
-
-      - uses: cachix/install-nix-action@v31
-        with:
-          extra_nix_config: |
-            experimental-features = nix-command flakes
-
-      - name: Run end-to-end Ubuntu 26.04 QEMU VM test
-        run: |
-          nix shell \
-            .#nixosConfigurations.t14gen3.pkgs.qemu_kvm \
-            .#nixosConfigurations.t14gen3.pkgs.cdrkit \
-            --command ./scripts/vm/verify-vm.sh
