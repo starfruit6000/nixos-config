@@ -9,6 +9,7 @@ Guidance for coding agents working in `starfruit6000/nixos-config`.
 - [home.nix](home.nix) — Home Manager configuration and personal dotfiles.
 - [secrets/secrets.enc.yaml](secrets/secrets.enc.yaml) & [.sops.yaml](.sops.yaml) — `sops-nix` encrypted secrets.
 - [.github/workflows/pr.yml](.github/workflows/pr.yml) — evaluates `nixosConfigurations.t14gen3`.
+- [.github/workflows/flake-update.yml](.github/workflows/flake-update.yml) — nightly `nix flake update` PR, runs `pr.yml`, and automerges on success.
 
 ## Rules
 

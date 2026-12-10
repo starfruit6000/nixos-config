@@ -82,7 +82,6 @@
   programs.zsh = {
     enable = true;
     shellAliases.k = "kubectl";
-    initContent = "umask 0002";
   };
 
   programs.tmux = {
