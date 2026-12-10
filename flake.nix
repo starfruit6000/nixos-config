@@ -19,22 +19,9 @@
 
   outputs =
     inputs@{ nixpkgs, home-manager, sops-nix, disko, ... }:
-    let
-      system = "x86_64-linux";
-      allowUnfreePredicate =
-        pkg:
-        builtins.elem (nixpkgs.lib.getName pkg) [
-          "ventoy"
-        ];
-      allowInsecurePredicate =
-        pkg:
-        builtins.elem (nixpkgs.lib.getName pkg) [
-          "ventoy"
-        ];
-    in
     {
       nixosConfigurations.t14gen3 = nixpkgs.lib.nixosSystem {
-        inherit system;
+        system = "x86_64-linux";
         specialArgs = { inherit inputs; };
         modules = [
           ./configuration.nix
@@ -44,7 +31,6 @@
           sops-nix.nixosModules.sops
           home-manager.nixosModules.home-manager
           {
-            nixpkgs.config = { inherit allowUnfreePredicate allowInsecurePredicate; };
             home-manager.useGlobalPkgs = true;
             home-manager.useUserPackages = true;
             home-manager.extraSpecialArgs = { inherit inputs; };

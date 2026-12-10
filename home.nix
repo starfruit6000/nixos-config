@@ -70,13 +70,8 @@
     };
   };
 
-  # Keep the other terminal emulators installed, but show only Alacritty in app search.
+  # Keep XTerm installed, but hide it from app search.
   xdg.desktopEntries = {
-    "org.gnome.Console" = {
-      name = "Console";
-      exec = "kgx";
-      noDisplay = true;
-    };
     xterm = {
       name = "XTerm";
       exec = "xterm";
