@@ -18,14 +18,12 @@
   };
 
   outputs =
-    inputs@{ self, nixpkgs, home-manager, sops-nix, disko, ... }:
+    inputs@{ nixpkgs, home-manager, sops-nix, disko, ... }:
     let
       system = "x86_64-linux";
       allowUnfreePredicate =
         pkg:
         builtins.elem (nixpkgs.lib.getName pkg) [
-          "antigravity-cli"
-          "github-copilot-cli"
           "ventoy"
         ];
       allowInsecurePredicate =
@@ -33,30 +31,8 @@
         builtins.elem (nixpkgs.lib.getName pkg) [
           "ventoy"
         ];
-      pkgs = import nixpkgs {
-        inherit system;
-        config = { inherit allowUnfreePredicate allowInsecurePredicate; };
-      };
     in
     {
-      homeConfigurations.portable = home-manager.lib.homeManagerConfiguration {
-        pkgs = import nixpkgs {
-          system = builtins.currentSystem;
-          config = { inherit allowUnfreePredicate; };
-        };
-        modules = [
-          ./dotfiles/portable/home-manager.nix
-          ./dotfiles/agents/home-manager.nix
-          {
-            home.username = builtins.getEnv "DOTFILES_HOME_USER";
-            home.homeDirectory = builtins.getEnv "DOTFILES_HOME_PATH";
-            home.stateVersion = "26.05";
-            home.sessionPath = [ "$HOME/.nix-profile/bin" ];
-            programs.bash.enable = true;
-          }
-        ];
-      };
-
       nixosConfigurations.t14gen3 = nixpkgs.lib.nixosSystem {
         inherit system;
         specialArgs = { inherit inputs; };
@@ -80,30 +56,5 @@
           }
         ];
       };
-
-      checks.${system} =
-        let
-          t14 = self.nixosConfigurations.t14gen3.config;
-          svc = t14.systemd.services.dev-vm.serviceConfig;
-          sshDevVm = t14.home-manager.users.gorgonzola5000.programs.ssh.settings."Host dev-vm";
-          execStart = pkgs.writeText "dev-vm-exec-start" svc.ExecStart;
-        in
-        {
-          dev-vm-isolation =
-            assert svc.User == "dev-vm";
-            assert svc.ProtectHome == true;
-            assert svc.ProtectSystem == "strict";
-            assert sshDevVm.data.ForwardAgent == false;
-            pkgs.runCommand "check-dev-vm-isolation" { } ''
-              set -euo pipefail
-              if grep -E '(-virtfs|virtiofs|9p|fsdev)' ${execStart}; then
-                echo "error: dev-vm ExecStart must not configure host filesystem sharing" >&2
-                exit 1
-              fi
-              grep -Fq 'addr=127.0.0.1' ${execStart}
-              grep -Fq 'hostfwd=tcp:127.0.0.1:' ${execStart}
-              touch "$out"
-            '';
-        };
     };
 }

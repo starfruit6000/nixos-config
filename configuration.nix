@@ -67,7 +67,6 @@
     fluxcd
     velero
     # azure-cli
-    gnumake
     fwupd
     wireguard-tools
     bazel

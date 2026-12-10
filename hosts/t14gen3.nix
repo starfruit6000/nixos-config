@@ -3,7 +3,6 @@
 {
   imports = [
     ../hardware-configuration.nix
-    ../modules/dev-vm.nix
   ];
 
   boot.loader.systemd-boot.enable = true;
@@ -23,7 +22,10 @@
   boot.kernelModules = [ "kvm-intel" ];
   boot.extraModprobeConfig = "options kvm_intel nested=1";
 
-  users.users.gorgonzola5000.extraGroups = [ "kvm" ];
+  virtualisation.libvirtd.enable = true;
+  programs.virt-manager.enable = true;
+
+  users.users.gorgonzola5000.extraGroups = [ "kvm" "libvirtd" ];
 
   services.fwupd.enable = true;
 
