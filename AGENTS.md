@@ -14,6 +14,7 @@ Guidance for coding agents working in `starfruit6000/nixos-config`.
 
 ## Rules
 
+- Keep README service instructions to a single code block with start and stop commands unless more detail is requested.
 - **Never** commit plaintext secrets, embed secrets in `/nix/store`, or modify `secrets/secrets.enc.yaml`.
 - **Single owner per setting**: system/hardware/services in NixOS modules, personal dotfiles in Home Manager.
 - When adding, changing, or removing flake inputs, commit the corresponding `flake.lock` changes. Keep unrelated inputs at their existing revisions unless a broader update is requested.

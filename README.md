@@ -53,28 +53,7 @@ nix flake update
 sudo nix-collect-garbage -d && sudo nix-store --optimize
 ```
 
-## dogs-local VM
-
-On `t14gen3`, start the guest on demand after applying the workstation configuration.
-The first start creates a sparse 64 GiB disk at `/var/lib/dogs-local/dogs-local.qcow2`.
-The guest uses 4 vCPUs and 8 GiB of RAM while running.
-
 ```sh
 sudo systemctl start dogs-local
-sudo journalctl -fu dogs-local
+sudo systemctl stop dogs-local
 ```
-
-Once SSH is ready, connect from another terminal. Both SSH and the Kubernetes API
-(`https://127.0.0.1:16443`) listen on the laptop's loopback interface.
-
-```sh
-ssh -p 2222 gorgonzola5000@127.0.0.1
-sudo kubectl --kubeconfig /etc/rancher/rke2/rke2.yaml get nodes
-exit
-```
-
-Run `sudo systemctl stop dogs-local` on the laptop to request a guest shutdown.
-The disk is reused on the next start. The nightly flake update includes the
-`homelab` input. To update just the guest manually, run `nix flake update homelab`.
-After rebuilding the workstation, restart the VM when convenient to use the new
-revision. A rebuild leaves a running VM alone.
