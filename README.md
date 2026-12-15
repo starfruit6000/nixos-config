@@ -74,6 +74,7 @@ exit
 ```
 
 Run `sudo systemctl stop dogs-local` on the laptop to request a guest shutdown.
-The disk is reused on the next start. To upgrade the guest, change the homelab
-revision in [modules/dogs-local-vm.nix](modules/dogs-local-vm.nix), rebuild the workstation
-and restart the VM when convenient. A rebuild leaves a running VM alone.
+The disk is reused on the next start. The nightly flake update includes the
+`homelab` input. To update just the guest manually, run `nix flake update homelab`.
+After rebuilding the workstation, restart the VM when convenient to use the new
+revision. A rebuild leaves a running VM alone.

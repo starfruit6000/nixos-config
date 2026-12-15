@@ -1,9 +1,7 @@
-{ pkgs, ... }:
+{ inputs, pkgs, ... }:
 
 let
-  # Pin the guest independently of the workstation's nightly flake updates.
-  homelab = builtins.getFlake "github:starfruit6000/homelab/fed138671a3ca4a6fa59e6ccbc3e69e83cc99615";
-  vm = homelab.nixosConfigurations.dogs-local.config.system.build.vm;
+  vm = inputs.homelab.nixosConfigurations.dogs-local.config.system.build.vm;
   monitor = "/run/dogs-local/monitor";
 in
 {
