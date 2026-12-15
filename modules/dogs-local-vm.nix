@@ -10,7 +10,22 @@ in
     after = [ "network.target" ];
     restartIfChanged = false;
 
-    environment.NIX_DISK_IMAGE = "/var/lib/dogs-local/dogs-local.qcow2";
+    environment = {
+      NIX_DISK_IMAGE = "/var/lib/dogs-local/dogs-local.qcow2";
+      NIX_TANK_IMAGE = "/var/lib/dogs-local/dogs-local.tank.qcow2";
+    };
+
+    preStart = ''
+      if [[ ! -e "$NIX_TANK_IMAGE" ]]; then
+        tmp=$(mktemp "$NIX_TANK_IMAGE.XXXXXX")
+        trap 'rm -f "$tmp"' EXIT
+        ${pkgs.qemu-utils}/bin/qemu-img create -f qcow2 "$tmp" 64G
+        ln -T "$tmp" "$NIX_TANK_IMAGE"
+      elif [[ ! -f "$NIX_DISK_IMAGE" ]]; then
+        echo "Missing VM root disk containing the tank key: $NIX_DISK_IMAGE" >&2
+        exit 1
+      fi
+    '';
 
     serviceConfig = {
       DynamicUser = true;
