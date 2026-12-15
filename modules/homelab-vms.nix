@@ -1,4 +1,5 @@
 {
+  config,
   inputs,
   lib,
   pkgs,
@@ -6,15 +7,56 @@
 }:
 
 let
+  bridge = "virbr0";
+  ip = lib.getExe' pkgs.iproute2 "ip";
+  virsh = lib.getExe' config.virtualisation.libvirtd.package "virsh";
+
+  vms = {
+    dogs-local = {
+      tap = "tap-dogs";
+      mac = "52:54:00:10:ca:01";
+    };
+    echoes-local = {
+      tap = "tap-echoes";
+      mac = "52:54:00:10:ca:02";
+    };
+  };
+
   mkHomelabVm =
     name:
+    { tap, mac }:
     let
       vm = inputs.homelab.nixosConfigurations.${name}.config.system.build.vm;
       monitor = "/run/${name}/monitor";
+      uidFile = "/run/${name}/uid";
+
+      setupTap = pkgs.writeShellScript "${name}-setup-tap" ''
+        set -euo pipefail
+
+        uid=$(<${uidFile})
+        ${pkgs.coreutils}/bin/rm -f ${uidFile}
+        if [[ ! "$uid" =~ ^[1-9][0-9]*$ ]]; then
+          echo "Invalid dynamic UID for ${name}: $uid" >&2
+          exit 1
+        fi
+
+        if ! ${ip} link show dev ${bridge} >/dev/null 2>&1; then
+          ${virsh} --connect qemu:///system net-start default \
+            || ${ip} link show dev ${bridge} >/dev/null 2>&1
+        fi
+
+        ${ip} link del dev ${tap} 2>/dev/null || true
+        ${ip} tuntap add dev ${tap} mode tap user "$uid" vnet_hdr
+        ${ip} link set dev ${tap} master ${bridge} up
+      '';
     in
     {
       description = "${name} NixOS VM";
-      after = [ "network.target" ];
+      after = [
+        "network.target"
+        "libvirtd.service"
+      ];
+      wants = [ "libvirtd.service" ];
       restartIfChanged = false;
 
       environment = {
@@ -32,6 +74,7 @@ let
           echo "Missing VM root disk containing the tank key: $NIX_DISK_IMAGE" >&2
           exit 1
         fi
+        id -u > ${uidFile}
       '';
 
       serviceConfig = {
@@ -42,7 +85,16 @@ let
         RuntimeDirectory = name;
         RuntimeDirectoryMode = "0700";
         UMask = "0077";
-        ExecStart = "${vm}/bin/run-${name}-vm -monitor unix:${monitor},server=on,wait=off";
+        # Run tap provisioning as root after preStart records the dynamic UID,
+        # avoiding setuid qemu-bridge-helper (incompatible with DynamicUser/NoNewPrivileges).
+        ExecStartPre = lib.mkAfter [ "+${setupTap}" ];
+        ExecStart = lib.concatStringsSep " " [
+          "${vm}/bin/run-${name}-vm"
+          "-monitor unix:${monitor},server=on,wait=off"
+          "-netdev tap,id=${bridge},ifname=${tap},script=no,downscript=no"
+          "-device virtio-net-pci,netdev=${bridge},mac=${mac}"
+        ];
+        ExecStopPost = "+-${ip} link del dev ${tap}";
         TimeoutStopSec = "2min";
       };
 
@@ -56,8 +108,16 @@ let
     };
 in
 {
-  systemd.services = lib.genAttrs [
-    "dogs-local"
-    "echoes-local"
-  ] mkHomelabVm;
+  assertions = [
+    {
+      assertion = config.virtualisation.libvirtd.enable;
+      message = "modules/homelab-vms.nix requires virtualisation.libvirtd.enable = true for ${bridge}.";
+    }
+  ]
+  ++ lib.mapAttrsToList (name: vm: {
+    assertion = builtins.stringLength vm.tap <= 15;
+    message = "TAP interface name '${vm.tap}' for ${name} exceeds Linux IFNAMSIZ (15 characters).";
+  }) vms;
+
+  systemd.services = lib.mapAttrs mkHomelabVm vms;
 }
