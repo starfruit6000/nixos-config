@@ -3,7 +3,7 @@
 {
   imports = [
     ../hardware-configuration.nix
-    ./dogs-local.nix
+    ../modules/dogs-local-vm.nix
   ];
 
   boot.loader.systemd-boot.enable = true;

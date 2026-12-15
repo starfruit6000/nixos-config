@@ -75,5 +75,5 @@ exit
 
 Run `sudo systemctl stop dogs-local` on the laptop to request a guest shutdown.
 The disk is reused on the next start. To upgrade the guest, change the homelab
-revision in [hosts/dogs-local.nix](hosts/dogs-local.nix), rebuild the workstation
+revision in [modules/dogs-local-vm.nix](modules/dogs-local-vm.nix), rebuild the workstation
 and restart the VM when convenient. A rebuild leaves a running VM alone.
