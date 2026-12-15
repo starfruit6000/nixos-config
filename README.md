@@ -56,4 +56,6 @@ sudo nix-collect-garbage -d && sudo nix-store --optimize
 ```sh
 sudo systemctl start dogs-local
 sudo systemctl stop dogs-local
+sudo systemctl start echoes-local
+sudo systemctl stop echoes-local
 ```
