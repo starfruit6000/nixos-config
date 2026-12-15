@@ -30,6 +30,10 @@ let
       monitor = "/run/${name}/monitor";
       uidFile = "/run/${name}/uid";
 
+      recordUid = pkgs.writeShellScript "${name}-record-uid" ''
+        ${pkgs.coreutils}/bin/id -u > ${uidFile}
+      '';
+
       setupTap = pkgs.writeShellScript "${name}-setup-tap" ''
         set -euo pipefail
 
@@ -40,14 +44,30 @@ let
           exit 1
         fi
 
+        if ${ip} link show dev ${tap} >/dev/null 2>&1; then
+          echo "Refusing to replace existing interface ${tap}" >&2
+          exit 1
+        fi
+
         if ! ${ip} link show dev ${bridge} >/dev/null 2>&1; then
           ${virsh} --connect qemu:///system net-start default \
             || ${ip} link show dev ${bridge} >/dev/null 2>&1
         fi
 
-        ${ip} link del dev ${tap} 2>/dev/null || true
         ${ip} tuntap add dev ${tap} mode tap user "$uid" vnet_hdr
+        # Tag before attaching so a failed bridge operation can be cleaned up.
+        ${ip} link set dev ${tap} alias "$INVOCATION_ID"
         ${ip} link set dev ${tap} master ${bridge} up
+      '';
+
+      cleanupTap = pkgs.writeShellScript "${name}-cleanup-tap" ''
+        set -euo pipefail
+
+        # ExecStopPost also runs if setup failed before we created the TAP.
+        aliasFile=/sys/class/net/${tap}/ifalias
+        if [[ -r "$aliasFile" && "$(<"$aliasFile")" == "$INVOCATION_ID" ]]; then
+          ${ip} link del dev ${tap}
+        fi
       '';
     in
     {
@@ -74,7 +94,6 @@ let
           echo "Missing VM root disk containing the tank key: $NIX_DISK_IMAGE" >&2
           exit 1
         fi
-        id -u > ${uidFile}
       '';
 
       serviceConfig = {
@@ -85,16 +104,19 @@ let
         RuntimeDirectory = name;
         RuntimeDirectoryMode = "0700";
         UMask = "0077";
-        # Run tap provisioning as root after preStart records the dynamic UID,
-        # avoiding setuid qemu-bridge-helper (incompatible with DynamicUser/NoNewPrivileges).
-        ExecStartPre = lib.mkAfter [ "+${setupTap}" ];
+        # Set up networking before preStart creates the tank image. Otherwise a
+        # failed first start leaves a tank without the root disk holding its key.
+        ExecStartPre = lib.mkBefore [
+          "${recordUid}"
+          "+${setupTap}"
+        ];
         ExecStart = lib.concatStringsSep " " [
           "${vm}/bin/run-${name}-vm"
           "-monitor unix:${monitor},server=on,wait=off"
           "-netdev tap,id=${bridge},ifname=${tap},script=no,downscript=no"
           "-device virtio-net-pci,netdev=${bridge},mac=${mac}"
         ];
-        ExecStopPost = "+-${ip} link del dev ${tap}";
+        ExecStopPost = "+${cleanupTap}";
         TimeoutStopSec = "2min";
       };
 
