@@ -3,7 +3,7 @@
 {
   imports = [
     ../hardware-configuration.nix
-    ../modules/dogs-local-vm.nix
+    ../modules/homelab-vms.nix
   ];
 
   boot.loader.systemd-boot.enable = true;
