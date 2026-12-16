@@ -53,3 +53,7 @@ nix flake update
 sudo nix-collect-garbage -d && sudo nix-store --optimize
 ```
 
+```sh
+sudo systemctl start dogs-local
+sudo systemctl stop dogs-local
+```

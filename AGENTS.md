@@ -6,6 +6,7 @@ Guidance for coding agents working in `starfruit6000/nixos-config`.
 
 - [flake.nix](flake.nix) / [flake.lock](flake.lock) — single NixOS target: `nixosConfigurations.t14gen3`.
 - [configuration.nix](configuration.nix), [hosts/t14gen3.nix](hosts/t14gen3.nix), [hosts/t14gen3-disko.nix](hosts/t14gen3-disko.nix), [hardware-configuration.nix](hardware-configuration.nix) — NixOS system configuration (including `libvirtd` + `virt-manager` for local VMs).
+- [modules/dogs-local-vm.nix](modules/dogs-local-vm.nix) — on-demand VM service using the `homelab` flake input. The guest uses homelab’s own Nixpkgs revision.
 - [home.nix](home.nix) — Home Manager configuration and personal dotfiles.
 - [secrets/secrets.enc.yaml](secrets/secrets.enc.yaml) & [.sops.yaml](.sops.yaml) — `sops-nix` encrypted secrets.
 - [.github/workflows/pr.yml](.github/workflows/pr.yml) — evaluates `nixosConfigurations.t14gen3`.
@@ -13,9 +14,10 @@ Guidance for coding agents working in `starfruit6000/nixos-config`.
 
 ## Rules
 
+- Keep README service instructions to a single code block with start and stop commands unless more detail is requested.
 - **Never** commit plaintext secrets, embed secrets in `/nix/store`, or modify `secrets/secrets.enc.yaml`.
 - **Single owner per setting**: system/hardware/services in NixOS modules, personal dotfiles in Home Manager.
-- **Do not** update `flake.lock` unless asked.
+- When adding, changing, or removing flake inputs, commit the corresponding `flake.lock` changes. Keep unrelated inputs at their existing revisions unless a broader update is requested.
 - **Do not** add `CLAUDE.md`.
 - **Validate before opening a PR**:
   ```sh
