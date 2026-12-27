@@ -99,6 +99,9 @@ let
       serviceConfig = {
         DynamicUser = true;
         SupplementaryGroups = [ "kvm" ];
+        # Unprivileged virtiofsd keeps an O_PATH FD per cached /nix/store inode and
+        # cannot raise its hard limit above systemd's 1024:524288 default.
+        LimitNOFILE = 1048576;
         StateDirectory = name;
         StateDirectoryMode = "0700";
         RuntimeDirectory = name;
